@@ -6,7 +6,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | Phase | Scope | Status |
 |---|---|---|
 | 0. Foundations | Monorepo, git, docs, core migrations + RLS, Clerk in Next.js, FastAPI Clerk JWT verification, CI, authz tests | ✅ 2026-12-22 |
-| 1. Design system & shell | shadcn/ui theme, landing, app shell, dashboard, project creation/list/detail UI, component tests | ✅ 2026-12-22 (live visual check pending Clerk keys) |
+| 1. Design system & shell | shadcn/ui theme, landing, app shell, dashboard, project creation/list/detail UI, component tests | ✅ 2026-12-22 (browser-verified) |
 | 2. Software KB RAG | Ingestion, chunking, embeddings (pgvector), hybrid search, reranker, confidence + refusal, "Ask the KB" | ⏳ |
 | 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events + Realtime, approvals, rule engine, LLM metering, Planning agent | ⏳ |
 | 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ⏳ |
@@ -42,7 +42,7 @@ migrations applied to your Supabase project. See DEPLOYMENT_GUIDE.md.
 
 **Deliberately deferred:** Clerk webhooks (user deletion sync) → Phase 1; Dockerfiles → Phase 10.
 
-## Phase 1 — Design system & app shell (✅ implemented; visual check pending)
+## Phase 1 — Design system & app shell (✅ implemented and browser-verified)
 
 **Purpose.** Give researchers a polished, fully functional workspace for managing research projects,
 and set the visual language every later phase builds on.
@@ -66,8 +66,23 @@ and set the visual language every later phase builds on.
 - Lint, strict type-check and production build pass. Server-rendered pages return 200 with the
   expected content; `/dashboard` redirects when signed out.
 
-**Not yet verified:** the pages in a real browser. Clerk development instances run a sign-in handshake
-on every request, which needs real Clerk keys. This includes the signed-in screens.
+**Browser verification (2026-12-22, local stack, Clerk keyless dev instance, real sign-up):**
+landing (desktop and mobile), sign-up, dashboard (empty and with data), new project (validation errors,
+both research types), workspace (create → redirect, question v2/v3 + history, edit details, archive),
+projects (search with no-results state, clear filters, restore, status-tab counts), delete with
+confirmation, settings (account, Clerk profile, theme), and light and dark modes at 1440 px and 375 px.
+Every action was confirmed against API responses (all 2xx) and the audit trail.
+
+Fixed during verification:
+- Landing copy said "four checkpoints"; the pipeline has five (code approval added in the approved
+  architecture).
+- Sidebar hydration mismatch on phones: the sidebar streamed in after the provider had measured the
+  viewport. Patched `components/ui/sidebar.tsx` to always render the desktop sidebar (CSS-hidden on
+  mobile) plus the mobile sheet.
+- Status filter tabs overflowed at 375 px, so they now scroll horizontally.
+- The mobile drawer stayed open after navigation, so it now closes on link tap.
+- Name and email were empty without custom session claims or webhooks. The greeting and Account tab now
+  use Clerk's client-side user data, falling back to the backend copy.
 
 **Honesty rules applied in the UI:** pipeline stages show "Not started" until the workflow engine
 (Phase 3) sets `current_stage`. "Active workflows" is the real count of `active` projects (0 for now).

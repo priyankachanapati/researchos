@@ -26,6 +26,18 @@ chosen: Railway, Render or Fly.io), E2B (sandbox, Phase 6).
 > Not yet verified against a live Supabase project. Phase 0 was verified against the local test
 > database with a Supabase-compatible shim. The first live `db push` is the remaining check.
 
+## 0. Fully local development (no Supabase needed)
+```bash
+cd backend && ./scripts/dev-db.sh          # local Postgres + migrations, prints DATABASE_URL
+```
+Put that `DATABASE_URL` and your Clerk `CLERK_ISSUER` in `backend/.env`. For Clerk you can either use
+your own dev application's keys, or temporary keyless keys:
+`npx clerk@latest init --accountless` (run it in a scratch folder: it also scaffolds files) and copy
+`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` into `frontend/.env.local`. The issuer is the
+host encoded in the publishable key. Claim the keyless app later with `clerk auth login`.
+Local development uses the test shim instead of Supabase. RLS behaves the same, but always run the
+real migrations against Supabase before deploying.
+
 ## 3. Backend (local)
 ```bash
 cd backend && cp .env.example .env && uv sync

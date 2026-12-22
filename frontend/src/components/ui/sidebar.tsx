@@ -178,8 +178,10 @@ function Sidebar({
     )
   }
 
-  if (isMobile) {
-    return (
+  // ResearchOS patch: the desktop sidebar is always rendered (CSS hides it below md) and the
+  // mobile Sheet is added on top. Returning one *or* the other made hydration depend on the
+  // viewport, which mismatches when the sidebar streams in after the provider has measured it.
+  const mobileSheet = isMobile ? (
       <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
         <SheetContent
           dir={dir}
@@ -201,10 +203,11 @@ function Sidebar({
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>
       </Sheet>
-    )
-  }
+  ) : null
 
   return (
+    <>
+    {mobileSheet}
     <div
       className="group peer hidden text-sidebar-foreground md:block"
       data-state={state}
@@ -247,6 +250,7 @@ function Sidebar({
         </div>
       </div>
     </div>
+    </>
   )
 }
 

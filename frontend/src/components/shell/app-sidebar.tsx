@@ -18,6 +18,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { useSummary } from "@/lib/queries";
 
@@ -34,16 +35,21 @@ const NAV = [
 export function AppSidebar() {
   const pathname = usePathname();
   const summary = useSummary();
+  const { isMobile, setOpenMobile } = useSidebar();
+  // On phones the sidebar is a drawer: close it once the user picks a destination.
+  const closeOnMobile = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   const total = summary.data?.total_projects;
 
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader className="gap-3">
-        <Link href="/dashboard" className="flex h-8 items-center px-1.5 group-data-[collapsible=icon]:px-0">
+        <Link href="/dashboard" onClick={closeOnMobile} className="flex h-8 items-center px-1.5 group-data-[collapsible=icon]:px-0">
           <Wordmark className="text-[0.95rem] group-data-[collapsible=icon]:[&>span:last-child]:hidden" />
         </Link>
         <Button asChild className="justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
-          <Link href="/projects/new" aria-label="New research project">
+          <Link href="/projects/new" aria-label="New research project" onClick={closeOnMobile}>
             <Plus />
             <span className="group-data-[collapsible=icon]:hidden">New research project</span>
           </Link>
@@ -57,7 +63,7 @@ export function AppSidebar() {
               {NAV.map((item) => (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton asChild isActive={item.match(pathname)} tooltip={item.label}>
-                    <Link href={item.href}>
+                    <Link href={item.href} onClick={closeOnMobile}>
                       <item.icon />
                       <span>{item.label}</span>
                     </Link>
@@ -75,7 +81,7 @@ export function AppSidebar() {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild isActive={pathname.startsWith("/settings")} tooltip="Settings">
-              <Link href="/settings">
+              <Link href="/settings" onClick={closeOnMobile}>
                 <Settings />
                 <span>Settings</span>
               </Link>

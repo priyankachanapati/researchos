@@ -1,6 +1,6 @@
 "use client";
 
-import { UserProfile } from "@clerk/nextjs";
+import { UserProfile, useUser } from "@clerk/nextjs";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore } from "react";
 import { Check, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
@@ -40,11 +40,15 @@ export function SettingsView() {
 
 function AccountCard() {
   const me = useMe();
+  const { user } = useUser();
+  // Prefer Clerk's live user data; fall back to the backend copy (synced by webhook / session claims).
+  const name = user?.fullName || me.data?.display_name || "—";
+  const email = user?.primaryEmailAddress?.emailAddress ?? me.data?.email ?? "—";
   return (
     <Card>
       <CardHeader>
         <CardTitle>ResearchOS account</CardTitle>
-        <CardDescription>As stored by the ResearchOS backend.</CardDescription>
+        <CardDescription>Your identity comes from your sign-in provider; role and account data come from ResearchOS.</CardDescription>
       </CardHeader>
       <CardContent>
         {me.isError ? (
@@ -54,8 +58,8 @@ function AccountCard() {
         ) : (
           <dl className="divide-y text-sm">
             {[
-              ["Name", me.data.display_name ?? "—"],
-              ["Email", me.data.email ?? "—"],
+              ["Name", name],
+              ["Email", email],
               [
                 "Role",
                 <span key="r" className="inline-flex items-center gap-2">

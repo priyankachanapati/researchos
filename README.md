@@ -9,7 +9,7 @@ with evidence-grounded RAG, neuro-symbolic validation, energy awareness and huma
 
 > **Current status: Phase 1 (Design system & app shell) complete.** Authentication, RLS-protected
 > data, the landing page, dashboard, project library, research workspace and settings are implemented
-> and tested (unit, component and API tests). A live browser check is pending real Clerk keys. **No agents, RAG or experiment execution are implemented yet** (Phases 2–9).
+> and tested (unit, component and API tests) and verified in the browser with a real sign-in. **No agents, RAG or experiment execution are implemented yet** (Phases 2–9).
 > See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Repository layout

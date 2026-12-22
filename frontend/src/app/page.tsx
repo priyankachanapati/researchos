@@ -121,7 +121,7 @@ export default function Home() {
             <Reveal className="max-w-2xl">
               <p className="font-mono text-xs tracking-[0.16em] text-primary uppercase">How it works</p>
               <h2 className="mt-3 font-serif text-4xl tracking-tight text-balance">
-                One pipeline, eight specialists, four checkpoints.
+                One pipeline, eight specialists, five checkpoints.
               </h2>
               <p className="mt-4 text-muted-foreground">
                 Each agent has one job and produces a structured, versioned artifact for the next. Nothing important

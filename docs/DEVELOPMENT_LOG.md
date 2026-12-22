@@ -49,5 +49,11 @@ switching, pulled in by shadcn's toaster), `sonner`, `@tanstack/react-query`, `r
 - Webhook settings were read from a global, so they now come from `app.state.settings`, keeping
   tests and deployments consistent.
 
-**Blocked:** browser-based visual verification needs real Clerk keys. With a placeholder key, Clerk's dev
-handshake fails before any page renders.
+**Browser verification:** done the same day with a Clerk *keyless* development instance (user-approved).
+`@clerk/nextjs` 7 no longer self-provisions keyless keys, so the official Clerk CLI
+(`npx clerk@latest init --accountless`) was run in an isolated scratch project, and only its two dev keys
+were copied into the git-ignored `frontend/.env.local`. The user signed up themselves. Five UI fixes
+came out of it (see IMPLEMENTATION_PLAN Phase 1).
+
+**Local stack added:** `backend/scripts/dev-db.sh` (local `researchos_dev` database with migrations) and
+`.claude/launch.json` (frontend + backend dev servers).

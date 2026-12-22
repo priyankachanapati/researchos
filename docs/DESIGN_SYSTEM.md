@@ -20,8 +20,9 @@ Utilities: `.bg-grid` (engineering-paper grid behind heroes and empty states), `
 
 ## Components
 - **Primitives:** shadcn/ui (Radix base, Nova preset) in `components/ui`. Regenerate with
-  `npx shadcn@latest add <name>`. Two local changes: `use-mobile.ts` was rewritten to avoid setting
-  state inside an effect, and `shadcn` lives in devDependencies.
+  `npx shadcn@latest add <name>`. Local changes: `use-mobile.ts` was rewritten to avoid setting
+  state inside an effect; `sidebar.tsx` always renders the desktop sidebar and adds the mobile sheet
+  on top (hydration-safe); `shadcn` lives in devDependencies. Re-apply these if you regenerate.
 - **Auth UI:** Clerk components use `@clerk/ui/themes` → `shadcn`, so they read the same CSS variables
   (`--primary`, `--card`, `--border`…). No duplicate theme values.
 - **Domain components** (`components/research`):

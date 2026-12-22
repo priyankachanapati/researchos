@@ -73,8 +73,12 @@ export function ProjectsView() {
       />
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <Tabs value={filter} onValueChange={(v) => isFilter(v) && setParams({ status: v })}>
-          <TabsList className="flex-wrap">
+        <Tabs
+          value={filter}
+          onValueChange={(v) => isFilter(v) && setParams({ status: v })}
+          className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0"
+        >
+          <TabsList className="w-max">
             <TabsTrigger value="all">
               All{summary.data && <span className="ml-1 text-muted-foreground tabular">{summary.data.total_projects}</span>}
             </TabsTrigger>

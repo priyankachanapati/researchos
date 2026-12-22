@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useUser } from "@clerk/nextjs";
 import { motion } from "motion/react";
 import { ArrowUpRight, FilePen, FolderKanban, History, Plus, Sparkles, Workflow } from "lucide-react";
 import { ActivityList } from "@/components/research/activity-list";
@@ -24,8 +25,10 @@ function greeting(date = new Date()): string {
 
 export function DashboardView() {
   const me = useMe();
+  const { user } = useUser();
   const summary = useSummary();
-  const firstName = me.data?.display_name?.split(" ")[0];
+  // Clerk is the identity source of truth in the browser; the backend copy syncs via webhook.
+  const firstName = user?.firstName ?? me.data?.display_name?.split(" ")[0];
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
