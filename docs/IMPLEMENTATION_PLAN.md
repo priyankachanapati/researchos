@@ -6,7 +6,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | Phase | Scope | Status |
 |---|---|---|
 | 0. Foundations | Monorepo, git, docs, core migrations + RLS, Clerk in Next.js, FastAPI Clerk JWT verification, CI, authz tests | ✅ 2026-12-22 |
-| 1. Design system & shell | shadcn/ui theme, landing, app shell, dashboard, project creation/list/detail UI, component tests | ⏳ |
+| 1. Design system & shell | shadcn/ui theme, landing, app shell, dashboard, project creation/list/detail UI, component tests | ✅ 2026-12-22 (live visual check pending Clerk keys) |
 | 2. Software KB RAG | Ingestion, chunking, embeddings (pgvector), hybrid search, reranker, confidence + refusal, "Ask the KB" | ⏳ |
 | 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events + Realtime, approvals, rule engine, LLM metering, Planning agent | ⏳ |
 | 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ⏳ |
@@ -41,3 +41,34 @@ later phase inherits authentication, RLS and auditing.
 migrations applied to your Supabase project. See DEPLOYMENT_GUIDE.md.
 
 **Deliberately deferred:** Clerk webhooks (user deletion sync) → Phase 1; Dockerfiles → Phase 10.
+
+## Phase 1 — Design system & app shell (✅ implemented; visual check pending)
+
+**Purpose.** Give researchers a polished, fully functional workspace for managing research projects,
+and set the visual language every later phase builds on.
+
+**Delivered**
+- Design system ([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)): OKLCH tokens (light/dark), Geist / Geist Mono /
+  Source Serif 4, shadcn/ui (Radix, Nova preset), motion with reduced-motion support, Clerk's official
+  shadcn theme so the auth UI inherits the tokens.
+- Pages: landing, branded sign-in/up, dashboard, projects (search, status filters, pagination),
+  new project, project workspace (question versions, pipeline rail, audit trail, edit, archive,
+  restore, delete with confirmation), settings (account, Clerk profile & security, theme).
+- Backend: `GET /v1/dashboard/summary`, `GET /v1/activity`, list filters (`status`, `q`, `total`),
+  Clerk webhook `POST /v1/webhooks/clerk` (Svix-verified; syncs name/email/avatar; deletes data on
+  `user.deleted`). `system_transaction` now runs as `service_role`.
+- Tooling: TanStack Query, react-hook-form + zod (limits mirror the API), Vitest + Testing Library + jsdom.
+
+**Verification**
+- Backend 52 tests (15 new: webhook signature + lifecycle, summary isolation, activity isolation,
+  filters, LIKE-escaping). Frontend 31 tests (25 new: validation parity, formatting, badges, pipeline
+  rail, activity timeline, stat cards, new-project form, archive/restore/delete confirmation).
+- Lint, strict type-check and production build pass. Server-rendered pages return 200 with the
+  expected content; `/dashboard` redirects when signed out.
+
+**Not yet verified:** the pages in a real browser. Clerk development instances run a sign-in handshake
+on every request, which needs real Clerk keys. This includes the signed-in screens.
+
+**Honesty rules applied in the UI:** pipeline stages show "Not started" until the workflow engine
+(Phase 3) sets `current_stage`. "Active workflows" is the real count of `active` projects (0 for now).
+There are no placeholder metrics, testimonials or navigation links to unbuilt pages.

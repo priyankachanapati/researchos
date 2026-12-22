@@ -8,7 +8,7 @@ from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import me, projects
+from app.api.v1 import dashboard, me, projects, webhooks
 from app.core.auth import ClerkJWTVerifier, build_jwks_client
 from app.core.config import Settings, get_settings
 from app.db.session import Database, create_engine
@@ -48,6 +48,8 @@ def create_app(
         redoc_url=None,
     )
 
+    app.state.settings = settings
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -82,5 +84,7 @@ def create_app(
     v1 = APIRouter(prefix="/v1")
     v1.include_router(me.router)
     v1.include_router(projects.router)
+    v1.include_router(dashboard.router)
+    v1.include_router(webhooks.router)
     app.include_router(v1)
     return app

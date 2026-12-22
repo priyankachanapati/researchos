@@ -61,6 +61,7 @@ class ProjectOut(BaseModel):
 
 class ProjectList(BaseModel):
     items: list[ProjectOut]
+    total: int
     limit: int
     offset: int
 
@@ -76,3 +77,15 @@ class AuditEntryOut(BaseModel):
     entity_type: str
     entity_id: uuid.UUID | None
     diff: dict[str, Any] = Field(default_factory=dict)
+
+
+class ActivityEntryOut(AuditEntryOut):
+    project_id: uuid.UUID | None
+    project_title: str | None = None  # None when the project has since been deleted
+
+
+class DashboardSummary(BaseModel):
+    total_projects: int
+    by_status: dict[ProjectStatus, int]
+    research_question_versions: int
+    last_activity_at: datetime | None

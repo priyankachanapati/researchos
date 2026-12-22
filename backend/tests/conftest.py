@@ -155,19 +155,38 @@ async def database(database_url: str) -> AsyncIterator[Database]:
     await db.dispose()
 
 
-def _settings(database_url: str = "postgresql+psycopg://unused@localhost/none") -> Settings:
+WEBHOOK_SECRET = "whsec_" + "dGVzdC13ZWJob29rLXNpZ25pbmctc2VjcmV0LTMyYnl0ZXM="  # base64 of a test key
+
+
+def _settings(
+    database_url: str = "postgresql+psycopg://unused@localhost/none",
+    *,
+    webhook_secret: str | None = WEBHOOK_SECRET,
+) -> Settings:
     return Settings(
         environment="test",
         database_url=database_url,  # type: ignore[arg-type]
         clerk_issuer=ISSUER,
         clerk_authorized_parties=[ORIGIN],
         cors_origins=[ORIGIN],
+        clerk_webhook_signing_secret=webhook_secret,  # type: ignore[arg-type]
     )
 
 
 @pytest.fixture
 async def client(verifier: ClerkJWTVerifier, database: Database) -> AsyncIterator[httpx.AsyncClient]:
     app = create_app(_settings(), verifier=verifier, database=database)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            yield c
+
+
+@pytest.fixture
+async def client_without_webhook_secret(
+    verifier: ClerkJWTVerifier, database: Database
+) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app(_settings(webhook_secret=None), verifier=verifier, database=database)
     async with app.router.lifespan_context(app):
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:

@@ -26,6 +26,16 @@ Threat model and planned controls: [ARCHITECTURE_PROPOSAL.md §15, §17](ARCHITE
 Database triggers record every insert, update and delete on projects and questions, with the
 actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCATE for every role.
 
+### Clerk webhook (Phase 1)
+- `POST /v1/webhooks/clerk` verifies the Svix HMAC-SHA256 signature over `id.timestamp.body` with
+  constant-time comparison. It accepts multiple signatures (secret rotation), rejects timestamps
+  more than 5 min from now (replay protection), and caps bodies at 256 KB.
+- Only verified events touch the database, through `system_transaction` (`service_role`), with the
+  actor recorded as `clerk-webhook` in the audit log.
+- `user.deleted` permanently deletes the user's profile, projects and questions. Audit rows are
+  retained by design (append-only). They include the deleted rows' values, which matters for
+  data-retention policy and is documented here deliberately.
+
 ### Secrets
 - The browser only receives `NEXT_PUBLIC_*` values (Clerk publishable key, API URL).
 - `DATABASE_URL`, `CLERK_SECRET_KEY` and future LLM/E2B keys are server-only and git-ignored (`.env*`).
@@ -41,6 +51,5 @@ Enable the Supabase integration in Clerk and add Clerk as a third-party auth pro
 (needed for browser-side Realtime under RLS from Phase 3).
 
 ## Known gaps (tracked)
-- Clerk `user.deleted` webhook to delete profile data → Phase 1.
 - Rate limiting on the API → Phase 10.
 - Code-execution sandbox, prompt-injection handling → Phases 3–6.

@@ -26,6 +26,7 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `CLERK_AUTHORIZED_PARTIES` | recommended | Comma-separated allowed `azp` origins |
 | `CORS_ORIGINS` | yes | Comma-separated frontend origins |
 | `JWT_LEEWAY_SECONDS` | no | Clock-skew tolerance (default 5) |
+| `CLERK_WEBHOOK_SIGNING_SECRET` | for user sync | Svix secret (`whsec_…`) of the Clerk webhook endpoint; the endpoint returns 503 when unset |
 
 ## Tests
 

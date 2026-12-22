@@ -1,0 +1,89 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { FolderKanban, LayoutDashboard, Plus, Settings } from "lucide-react";
+import { Wordmark } from "@/components/brand/logo";
+import { Button } from "@/components/ui/button";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarRail,
+} from "@/components/ui/sidebar";
+import { useSummary } from "@/lib/queries";
+
+const NAV = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, match: (p: string) => p === "/dashboard" },
+  {
+    href: "/projects",
+    label: "Projects",
+    icon: FolderKanban,
+    match: (p: string) => p.startsWith("/projects") && p !== "/projects/new",
+  },
+] as const;
+
+export function AppSidebar() {
+  const pathname = usePathname();
+  const summary = useSummary();
+  const total = summary.data?.total_projects;
+
+  return (
+    <Sidebar collapsible="icon" variant="inset">
+      <SidebarHeader className="gap-3">
+        <Link href="/dashboard" className="flex h-8 items-center px-1.5 group-data-[collapsible=icon]:px-0">
+          <Wordmark className="text-[0.95rem] group-data-[collapsible=icon]:[&>span:last-child]:hidden" />
+        </Link>
+        <Button asChild className="justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
+          <Link href="/projects/new" aria-label="New research project">
+            <Plus />
+            <span className="group-data-[collapsible=icon]:hidden">New research project</span>
+          </Link>
+        </Button>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {NAV.map((item) => (
+                <SidebarMenuItem key={item.href}>
+                  <SidebarMenuButton asChild isActive={item.match(pathname)} tooltip={item.label}>
+                    <Link href={item.href}>
+                      <item.icon />
+                      <span>{item.label}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                  {item.href === "/projects" && total !== undefined && (
+                    <SidebarMenuBadge className="tabular">{total}</SidebarMenuBadge>
+                  )}
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild isActive={pathname.startsWith("/settings")} tooltip="Settings">
+              <Link href="/settings">
+                <Settings />
+                <span>Settings</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
+  );
+}

@@ -7,15 +7,16 @@ Eight specialised agents (planning, literature analysis, synthesis, gap identifi
 design, coding, results analysis, report generation) coordinated by an Adaptive Research Controller,
 with evidence-grounded RAG, neuro-symbolic validation, energy awareness and human-in-the-loop approvals.
 
-> **Current status: Phase 0 (Foundations) complete.** Authentication, the database foundation with
-> Row Level Security, the project API and CI exist and are tested. **No agents, RAG or experiment
-> execution are implemented yet.** See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+> **Current status: Phase 1 (Design system & app shell) complete.** Authentication, RLS-protected
+> data, the landing page, dashboard, project library, research workspace and settings are implemented
+> and tested (unit, component and API tests). A live browser check is pending real Clerk keys. **No agents, RAG or experiment execution are implemented yet** (Phases 2–9).
+> See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Repository layout
 
 ```
 researchos/
-  frontend/     Next.js 16 (App Router) + TypeScript + Tailwind + Clerk
+  frontend/     Next.js 16 (App Router) + TypeScript + Tailwind + shadcn/ui + Clerk
   backend/      FastAPI API service (agent worker added in Phase 3)
   supabase/     SQL migrations — the single source of truth for the schema
   docs/         Architecture, plan, schema, API, security, testing, deployment docs
@@ -64,4 +65,5 @@ cd frontend && npm test
 | [TESTING_DOCUMENTATION](docs/TESTING_DOCUMENTATION.md) | Test strategy and how to run tests |
 | [DEPLOYMENT_GUIDE](docs/DEPLOYMENT_GUIDE.md) | Clerk, Supabase, Vercel, backend hosting |
 | [ENVIRONMENT_VARIABLES](docs/ENVIRONMENT_VARIABLES.md) | Every variable, where it lives |
+| [DESIGN_SYSTEM](docs/DESIGN_SYSTEM.md) | Tokens, typography, components, motion rules |
 | [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.md) | Chronological change log |

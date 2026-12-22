@@ -7,7 +7,7 @@ Status legend: ✅ Implemented · 🟡 Partial · ⏳ Planned
 
 | Component | Technology | Status |
 |---|---|---|
-| Web app | Next.js 16 App Router, TypeScript, Tailwind v4 | 🟡 shell + dashboard (Phase 0) |
+| Web app | Next.js 16 App Router, TypeScript, Tailwind v4, shadcn/ui, motion, TanStack Query | 🟡 landing, auth, dashboard, projects, workspace, settings |
 | Authentication | Clerk (Core 3) prebuilt components, `proxy.ts` route protection | ✅ |
 | API service | FastAPI, SQLAlchemy 2.1 async, psycopg 3 | 🟡 identity + projects |
 | Agent worker | LangGraph runtime, Postgres job queue | ⏳ Phase 3 |
@@ -50,3 +50,27 @@ sequenceDiagram
    the API role. The worker will own them in Phase 3.
 5. **Application role** (`researcher`/`admin`) comes from Clerk `publicMetadata` via a custom session
    claim, never from user-editable rows.
+
+## Frontend structure (Phase 1)
+
+```
+frontend/src/
+  app/
+    page.tsx                      landing (server component + client motion islands)
+    sign-in, sign-up              Clerk components inside the branded AuthShell
+    (app)/layout.tsx              sidebar shell; every page is wrapped in Suspense (Next 16 cacheComponents)
+    (app)/dashboard               summary, status distribution, recent projects, activity
+    (app)/projects                library: URL-synced filters/search, infinite pagination
+    (app)/projects/new            react-hook-form + zod form
+    (app)/projects/[id]           research workspace
+    (app)/settings                account, Clerk <UserProfile/>, theme
+  components/ui                   shadcn/ui primitives (generated, lightly patched)
+  components/research             domain components (status badge, pipeline rail, activity, actions…)
+  components/marketing            landing and auth presentation
+  lib/api.ts                      typed API client      lib/queries.ts  TanStack Query hooks
+  lib/research.ts                 stage/status metadata lib/validation.ts zod schemas mirroring the API
+```
+
+Data flow: component → TanStack Query hook → `api.*` (Clerk token) → FastAPI. Mutations invalidate
+the project lists, summary, activity and the project's own queries, so every view stays consistent
+without manual refreshes.

@@ -6,8 +6,10 @@ Supabase's PostgREST does — and (2) switches to the `authenticated` role for t
 duration of the transaction. Postgres Row Level Security therefore applies to
 the backend too: a bug in a repository filter cannot leak another user's rows.
 
-`system_transaction()` keeps the connection role (privileged) and is reserved for
-the background worker and maintenance tasks; it records the actor for auditing.
+`system_transaction()` switches to Supabase's `service_role` (BYPASSRLS) and is
+reserved for trusted server-side callers — the background worker and verified
+webhooks — never for code handling a user's request. It records the actor so the
+audit log attributes the change.
 """
 
 import json
@@ -60,6 +62,7 @@ class Database:
                 text("select set_config('app.actor_type', :t, true), set_config('app.actor_id', :i, true)"),
                 {"t": actor_type, "i": actor_id},
             )
+            await session.execute(text("set local role service_role"))
             yield session
 
     async def ping(self) -> bool:

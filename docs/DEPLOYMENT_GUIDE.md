@@ -9,6 +9,9 @@ chosen: Railway, Render or Fly.io), E2B (sandbox, Phase 6).
 2. Copy the **publishable** and **secret** keys and the **Frontend API URL** (this is `CLERK_ISSUER`).
 3. Sessions → Customize session token → add the claims in SECURITY_DOCUMENTATION.md.
 4. Integrations → Supabase → enable (adds `role: authenticated` to session tokens).
+5. Webhooks → Add endpoint `https://<backend>/v1/webhooks/clerk` with events `user.created`,
+   `user.updated`, `user.deleted`. Copy the signing secret into `CLERK_WEBHOOK_SIGNING_SECRET`.
+   (For local development, expose the backend with a tunnel, or skip: `/v1/me` still creates profiles.)
 
 ## 2. Supabase
 1. Create a project and note the database password.

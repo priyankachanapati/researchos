@@ -1,19 +1,28 @@
 /**
- * Typed client for the ResearchOS FastAPI backend.
+ * Typed client for the ResearchOS FastAPI backend (see docs/API_DOCUMENTATION.md).
  * The Clerk session token is attached as a Bearer token; the backend verifies it
  * against Clerk's JWKS and enforces ownership + Postgres RLS.
  */
 
-export type ProjectStatus = "draft" | "active" | "paused" | "completed" | "archived";
-export type ResearchStage =
-  | "planning"
-  | "literature"
-  | "synthesis"
-  | "gaps"
-  | "experiment_design"
-  | "coding"
-  | "results"
-  | "report";
+export const PROJECT_STATUSES = ["draft", "active", "paused", "completed", "archived"] as const;
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
+
+/** Statuses a researcher may set by hand; `active`/`completed` belong to the workflow engine. */
+export const USER_SETTABLE_STATUSES = ["draft", "paused", "archived"] as const satisfies readonly ProjectStatus[];
+
+export const RESEARCH_STAGES = [
+  "planning",
+  "literature",
+  "synthesis",
+  "gaps",
+  "experiment_design",
+  "coding",
+  "results",
+  "report",
+] as const;
+export type ResearchStage = (typeof RESEARCH_STAGES)[number];
+
+export type ProjectDomain = "ai_ml" | "general";
 
 export interface Me {
   id: string;
@@ -34,7 +43,7 @@ export interface Project {
   id: string;
   title: string;
   description: string | null;
-  domain: "ai_ml" | "general";
+  domain: ProjectDomain;
   status: ProjectStatus;
   current_stage: ResearchStage | null;
   created_at: string;
@@ -44,8 +53,52 @@ export interface Project {
 
 export interface ProjectList {
   items: Project[];
+  total: number;
   limit: number;
   offset: number;
+}
+
+export interface ProjectCreateInput {
+  title: string;
+  description?: string;
+  domain: ProjectDomain;
+  research_question?: string;
+}
+
+export interface ProjectUpdateInput {
+  title?: string;
+  description?: string | null;
+  status?: (typeof USER_SETTABLE_STATUSES)[number];
+}
+
+export interface AuditEntry {
+  id: number;
+  occurred_at: string;
+  actor_type: "user" | "agent" | "system";
+  actor_id: string;
+  action: "insert" | "update" | "delete";
+  entity_type: string;
+  entity_id: string | null;
+  diff: Record<string, unknown>;
+}
+
+export interface ActivityEntry extends AuditEntry {
+  project_id: string | null;
+  project_title: string | null;
+}
+
+export interface DashboardSummary {
+  total_projects: number;
+  by_status: Record<ProjectStatus, number>;
+  research_question_versions: number;
+  last_activity_at: string | null;
+}
+
+export interface ProjectListParams {
+  statuses?: ProjectStatus[];
+  q?: string;
+  limit?: number;
+  offset?: number;
 }
 
 export class ApiError extends Error {
@@ -109,7 +162,40 @@ export async function apiFetch<T>(
   return body as T;
 }
 
+export function projectListQuery({ statuses = [], q, limit, offset }: ProjectListParams): string {
+  const params = new URLSearchParams();
+  for (const s of statuses) params.append("status", s);
+  if (q?.trim()) params.set("q", q.trim());
+  if (limit !== undefined) params.set("limit", String(limit));
+  if (offset !== undefined) params.set("offset", String(offset));
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
+const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
+
 export const api = {
   me: (t: TokenGetter) => apiFetch<Me>("/v1/me", t),
-  listProjects: (t: TokenGetter) => apiFetch<ProjectList>("/v1/projects", t),
+  summary: (t: TokenGetter) => apiFetch<DashboardSummary>("/v1/dashboard/summary", t),
+  activity: (t: TokenGetter, limit = 20) => apiFetch<ActivityEntry[]>(`/v1/activity?limit=${limit}`, t),
+
+  listProjects: (t: TokenGetter, params: ProjectListParams = {}) =>
+    apiFetch<ProjectList>(`/v1/projects${projectListQuery(params)}`, t),
+  getProject: (t: TokenGetter, id: string) => apiFetch<Project>(`/v1/projects/${encodeURIComponent(id)}`, t),
+  createProject: (t: TokenGetter, input: ProjectCreateInput) =>
+    apiFetch<Project>("/v1/projects", t, { method: "POST", ...json(input) }),
+  updateProject: (t: TokenGetter, id: string, input: ProjectUpdateInput) =>
+    apiFetch<Project>(`/v1/projects/${encodeURIComponent(id)}`, t, { method: "PATCH", ...json(input) }),
+  deleteProject: (t: TokenGetter, id: string) =>
+    apiFetch<void>(`/v1/projects/${encodeURIComponent(id)}`, t, { method: "DELETE" }),
+
+  listQuestions: (t: TokenGetter, id: string) =>
+    apiFetch<ResearchQuestion[]>(`/v1/projects/${encodeURIComponent(id)}/questions`, t),
+  reviseQuestion: (t: TokenGetter, id: string, text: string) =>
+    apiFetch<ResearchQuestion>(`/v1/projects/${encodeURIComponent(id)}/questions`, t, {
+      method: "POST",
+      ...json({ text }),
+    }),
+  projectAudit: (t: TokenGetter, id: string, limit = 50) =>
+    apiFetch<AuditEntry[]>(`/v1/projects/${encodeURIComponent(id)}/audit?limit=${limit}`, t),
 };

@@ -29,3 +29,25 @@
 
 **Verification:** backend 37/37 tests, ruff, mypy strict. Frontend 6/6 tests, eslint, tsc, production
 build. Runtime check: `/dashboard` is redirected to Clerk when signed out.
+
+## 2026-12-22 — Phase 1 (Design system & app shell)
+
+**Built:** design tokens + shadcn/ui (Radix/Nova), Clerk shadcn theme, landing page, branded auth,
+sidebar shell, dashboard, projects library, new project, research workspace, settings. Backend
+summary/activity/filter endpoints and the Svix-verified Clerk webhook.
+
+**Dependencies added (all within the approved stack/§19):** shadcn/ui + `radix-ui`, `cn`
+(shadcn's official class merger), `lucide-react`, `motion` (Framer Motion), `next-themes` (theme
+switching, pulled in by shadcn's toaster), `sonner`, `@tanstack/react-query`, `react-hook-form`,
+`zod`, `@hookform/resolvers`, `@clerk/ui` (Clerk's shadcn theme); dev: Testing Library, jsdom,
+`@vitejs/plugin-react`. `shadcn` CLI moved to devDependencies (only its CSS is used at build time).
+
+**Issues found and fixed**
+- motion 15 types reject untyped bezier arrays, so a shared typed `EASE_OUT` was added.
+- React Compiler lint flagged `watch()` (replaced with `useWatch`) and shadcn's `use-mobile` hook
+  (rewritten with `useSyncExternalStore`).
+- Webhook settings were read from a global, so they now come from `app.state.settings`, keeping
+  tests and deployments consistent.
+
+**Blocked:** browser-based visual verification needs real Clerk keys. With a placeholder key, Clerk's dev
+handshake fails before any page renders.

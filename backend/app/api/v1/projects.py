@@ -36,11 +36,19 @@ async def list_projects(
     db: DB,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    status_filter: Annotated[list[ProjectStatus] | None, Query(alias="status")] = None,
+    q: Annotated[str | None, Query(max_length=200)] = None,
 ) -> ProjectList:
+    """Newest-updated first. Filter with repeated `status=` params and a `q` text search."""
+    query = q.strip() if q else None
     async with db.user_transaction(user) as s:
-        projects = await repo.list_projects(s, user, limit=limit, offset=offset)
+        projects, total = await repo.list_projects(
+            s, user, limit=limit, offset=offset, statuses=status_filter or (), query=query or None
+        )
         questions = await repo.latest_questions(s, [p.id for p in projects])
-    return ProjectList(items=[_to_out(p, questions.get(p.id)) for p in projects], limit=limit, offset=offset)
+    return ProjectList(
+        items=[_to_out(p, questions.get(p.id)) for p in projects], total=total, limit=limit, offset=offset
+    )
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)

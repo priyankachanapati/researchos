@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     clerk_authorized_parties: Annotated[list[str], NoDecode] = Field(default_factory=list)
     jwt_leeway_seconds: int = Field(default=5, ge=0, le=60)
 
+    # Clerk webhook signing secret (Svix, starts with "whsec_"). Webhook endpoint is disabled when unset.
+    clerk_webhook_signing_secret: SecretStr | None = None
+
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     _split_parties = field_validator("clerk_authorized_parties", mode="before")(_split_csv)
