@@ -29,11 +29,13 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `KB_CACHE_DIR` | no | Sparse documentation checkouts (default `.kb-cache/repos`) |
 | `MODEL_CACHE_DIR` | no | fastembed ONNX models (default `.kb-cache/models`) |
 | `KB_RERANK_MODEL` | no | Cross-encoder (default `Xenova/ms-marco-MiniLM-L-6-v2`) |
-| `ANTHROPIC_API_KEY` | for KB answers and agents | Claude API key. Without it, `/v1/kb/ask` returns evidence only (`retrieval_only`) and starting a research run returns 503 (the UI explains why). |
-| `KB_ANSWER_MODEL` | no | Default `claude-opus-5-5` |
-| `KB_ANSWER_EFFORT` | no | `low` \| `medium` (default) \| `high` |
-| `AGENT_MODEL` | no | Research agents' model, default `claude-opus-5-5` |
-| `AGENT_EFFORT` | no | `low` \| `medium` \| `high` (default) \| `xhigh` |
+| `GROQ_API_KEY` | for KB answers and agents (primary) | Groq key (`gsk_…`). |
+| `GEMINI_API_KEY` | fallback | Google AI Studio key (`AIza…`). Used when Groq fails or is rate-limited; also works alone. Without either key, `/v1/kb/ask` returns evidence only (`retrieval_only`) and starting a research run returns 503 (the UI explains why). |
+| `LLM_PRIMARY_MODEL` | no | Groq model, default `openai/gpt-oss-120b` (strict JSON-schema outputs) |
+| `LLM_FALLBACK_MODEL` | no | Gemini model, default `gemini-3.8-flash` |
+| `LLM_REASONING_EFFORT` | no | `low` \| `medium` (default) \| `high`; Groq gpt-oss models only |
+| `LLM_TIMEOUT_S` | no | Per-request timeout, default 120 |
+| `LLM_MAX_OUTPUT_TOKENS` | no | Default 8192 |
 | `CLERK_WEBHOOK_SIGNING_SECRET` | for user sync | Svix secret (`whsec_…`) of the Clerk webhook endpoint; the endpoint returns 503 when unset |
 
 ## Tests

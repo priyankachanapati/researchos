@@ -2,10 +2,13 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+if TYPE_CHECKING:
+    from app.llm.client import FallbackLLM
 
 
 def _split_csv(value: object) -> object:
@@ -39,14 +42,16 @@ class Settings(BaseSettings):
     kb_cache_dir: Path = Path(".kb-cache/repos")  # sparse documentation checkouts
     model_cache_dir: Path = Path(".kb-cache/models")  # fastembed ONNX models
     kb_rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"  # cross-encoder (see RAG_EVALUATION.md)
-    # Grounded answer generation (Claude). Without a key, /v1/kb/ask returns the retrieved
-    # evidence and confidence only ("retrieval_only"), never an ungrounded answer.
-    anthropic_api_key: SecretStr | None = None
-    kb_answer_model: str = "claude-opus-5-5"
-    kb_answer_effort: Literal["low", "medium", "high"] = "medium"
-    # Research agents (Phase 3+). Planning is intelligence-sensitive, so effort defaults to high.
-    agent_model: str = "claude-opus-5-5"
-    agent_effort: Literal["low", "medium", "high", "xhigh"] = "high"
+    # LLM providers (server-only keys). Groq is the primary provider and Gemini the fallback;
+    # either alone also works. Without any key, agents are disabled and /v1/kb/ask returns
+    # the retrieved evidence and confidence only ("retrieval_only"), never an ungrounded answer.
+    groq_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    llm_primary_model: str = "openai/gpt-oss-120b"  # Groq; strict JSON-schema outputs
+    llm_fallback_model: str = "gemini-3.8-flash"  # Gemini
+    llm_reasoning_effort: Literal["low", "medium", "high"] = "medium"  # Groq gpt-oss models only
+    llm_timeout_s: float = Field(default=120.0, gt=0, le=600)
+    llm_max_output_tokens: int = Field(default=8192, ge=1024, le=65536)
 
     _split_parties = field_validator("clerk_authorized_parties", mode="before")(_split_csv)
     _split_origins = field_validator("cors_origins", mode="before")(_split_csv)
@@ -67,3 +72,18 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()  # values come from the environment
+
+
+def build_llm(settings: Settings) -> "FallbackLLM | None":
+    """The configured provider chain (Groq → Gemini), or None when no key is set."""
+    from app.llm.client import llm_from_keys
+
+    return llm_from_keys(
+        groq_api_key=settings.groq_api_key.get_secret_value() if settings.groq_api_key else None,
+        gemini_api_key=settings.gemini_api_key.get_secret_value() if settings.gemini_api_key else None,
+        primary_model=settings.llm_primary_model,
+        fallback_model=settings.llm_fallback_model,
+        timeout_s=settings.llm_timeout_s,
+        max_output_tokens=settings.llm_max_output_tokens,
+        reasoning_effort=settings.llm_reasoning_effort,
+    )

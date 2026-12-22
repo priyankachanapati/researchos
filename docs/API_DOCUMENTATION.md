@@ -73,7 +73,7 @@ Errors from workflow actions use `{"detail": "..."}` or, when there is structure
 
 | Method | Path | Response / notes |
 |---|---|---|
-| GET | `/v1/system/capabilities` | `{agents_enabled, agent_model, kb_answers_enabled}`; agents are enabled only when `ANTHROPIC_API_KEY` is set |
+| GET | `/v1/system/capabilities` | `{agents_enabled, agent_model, kb_answers_enabled}`; agents are enabled when `GROQ_API_KEY` and/or `GEMINI_API_KEY` is set; `agent_model` names the provider chain, e.g. `groq/openai/gpt-oss-120b → gemini/gemini-3.8-flash` |
 | GET | `/v1/rules` | Symbolic rule catalogue: id, version, applies_to, severity, title, description, rationale |
 | POST | `/v1/projects/{id}/runs` | 201 `Run` (status `queued`, random `seed`). 503 agents not configured · 404 · 409 archived project or a run already active · 422 no research question |
 | GET | `/v1/projects/{id}/runs` | Runs, newest first |

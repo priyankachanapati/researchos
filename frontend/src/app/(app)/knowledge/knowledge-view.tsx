@@ -101,7 +101,7 @@ export function KnowledgeView() {
                 <div className="flex gap-2.5 rounded-xl border border-dashed bg-muted/40 p-3 text-sm text-muted-foreground">
                   <SearchCheck className="mt-0.5 size-4 shrink-0 text-primary" />
                   <p>
-                    Answer generation is not configured on this server (no Claude API key), so you will see the retrieved
+                    Answer generation is not configured on this server (no GROQ_API_KEY or GEMINI_API_KEY), so you will see the retrieved
                     evidence and its confidence, but no generated answer.
                   </p>
                 </div>

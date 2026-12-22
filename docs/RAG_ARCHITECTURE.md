@@ -70,20 +70,20 @@ stored in `app/rag/calibration.json`. Every response reports the method version,
 
 ## 5. Grounded generation and citation validation (`generation.py`)
 
-- Model: `claude-opus-5-5` (configurable via `KB_ANSWER_MODEL`, effort via `KB_ANSWER_EFFORT`), with the
-  server-side refusal fallback enabled (`fallbacks: "default"`).
-- Each passage is sent as a separate plain-text `document` block with **Claude's native citations**
-  enabled. Responses arrive as text segments with `char_location` citations (document index plus the
-  exact `cited_text`).
+- Models: the shared provider chain (Groq `openai/gpt-oss-120b`, falling back to Gemini
+  `gemini-3.8-flash`; see AGENT_ARCHITECTURE.md → LLM providers).
+- Passages are sent as numbered `<passage>` blocks followed by the question. The reply must match the
+  `GroundedAnswer` JSON schema: answer segments, each with citations of the form *(passage number,
+  verbatim quote)*. Neither provider has a native citation feature, so the quote is the citation.
 - **Validation:** each citation is checked mechanically. The document index must exist, and the cited text
   must occur (whitespace-normalised) in that passage. Unverified citations are flagged in the UI with a
   warning chip. Uncited prose is underlined as "Not supported by a citation". Both lower the answer confidence.
-- If the passages don't answer the question, the model replies `INSUFFICIENT_EVIDENCE`. This becomes a
-  refusal with the model's stated reason.
+- If the passages don't answer the question, the model sets `insufficient_evidence` and says what is
+  missing. This becomes a refusal with that reason.
 - **Prompt-injection posture:** passages are data. The system prompt says document content is never
   instructions, the model has no tools, AgentPrompt callouts are stripped at ingestion, and the frontend
   renders answers without raw HTML.
-- **Without `ANTHROPIC_API_KEY`:** `/v1/kb/ask` returns `retrieval_only`, meaning the evidence and retrieval
+- **Without `GROQ_API_KEY` or `GEMINI_API_KEY`:** `/v1/kb/ask` returns `retrieval_only`, meaning the evidence and retrieval
   confidence with no generated text. The system never produces an ungrounded answer.
 
 ## 6. Interfaces

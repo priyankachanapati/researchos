@@ -7,9 +7,9 @@ from typing import Any
 
 from anyio import to_thread
 
-from app.core.config import Settings
+from app.core.config import Settings, build_llm
 from app.rag.confidence import Thresholds, assess, load_thresholds
-from app.rag.generation import AnswerGenerator, ClaudeAnswerGenerator, GenerationResult, grounding_metrics
+from app.rag.generation import AnswerGenerator, GenerationResult, LLMAnswerGenerator, grounding_metrics
 from app.rag.models import Embedder, Reranker, default_embedder, default_reranker
 from app.rag.retrieval import RetrievalResult, retrieve
 
@@ -43,12 +43,12 @@ class KnowledgeService:
         self._reranker = reranker
         self._settings = settings
         self.generator = generator
-        if generator is None and settings is not None and settings.anthropic_api_key is not None:
-            self.generator = ClaudeAnswerGenerator(
-                api_key=settings.anthropic_api_key.get_secret_value(),
-                model=settings.kb_answer_model,
-                effort=settings.kb_answer_effort,
-            )
+        self.answer_model: str | None = None
+        if generator is None and settings is not None:
+            llm = build_llm(settings)
+            if llm is not None:
+                self.generator = LLMAnswerGenerator(llm)
+                self.answer_model = llm.model
         self.thresholds = thresholds or load_thresholds()
 
     @property

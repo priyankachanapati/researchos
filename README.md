@@ -11,8 +11,8 @@ with evidence-grounded RAG, neuro-symbolic validation, energy awareness and huma
 > with evaluated hybrid retrieval ([RAG_EVALUATION](docs/RAG_EVALUATION.md)), and the orchestration core
 > with the **Research Planning Agent**, symbolic rule checks and a human approval checkpoint
 > ([AGENT_ARCHITECTURE](docs/AGENT_ARCHITECTURE.md))). Everything is tested and browser-checked.
-> Grounded KB answers and live agent runs need `ANTHROPIC_API_KEY` in `backend/.env`; without it the UI
-> says so. The other seven agents and experiment execution arrive in Phases 4–9.
+> Grounded KB answers and live agent runs need `GROQ_API_KEY` (primary) and/or `GEMINI_API_KEY` (fallback)
+> in `backend/.env`; without them the UI says so. The other seven agents and experiment execution arrive in Phases 4–9.
 > See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Repository layout

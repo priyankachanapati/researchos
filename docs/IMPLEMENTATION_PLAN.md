@@ -95,7 +95,8 @@ There are no placeholder metrics, testimonials or navigation links to unbuilt pa
   versioned research plans, approvals, rule evaluations, job queue; private `langgraph` checkpoint schema.
 - Worker process (`python -m app.worker`): Postgres job queue with leases, heartbeat, stale-lease
   reclaim, exponential backoff; LangGraph graph with Postgres checkpoints and `interrupt()` approvals.
-- Research Planning Agent with Claude structured outputs, and a neuro-symbolic repair loop driven by
+- Research Planning Agent with schema-constrained JSON output (Groq, falling back to Gemini), and a
+  neuro-symbolic repair loop driven by
   9 versioned rules (`/v1/rules`).
 - API: start/cancel runs, run detail with usage, incremental events, plan versions with rule traces,
   approvals inbox and atomic decisions (approve / request revision / reject; edit-then-approve via API).
@@ -106,8 +107,8 @@ There are no placeholder metrics, testimonials or navigation links to unbuilt pa
 **Verification:** backend 115 tests (33 new, including crash recovery and resume in a fresh process),
 frontend 50 tests (12 new); lint, strict type-checks and production build pass. Browser-checked
 without an API key: the workspace shows agents disabled with the reason, and the plan, activity and
-approvals pages show their empty states. **Not yet verified:** a run against the real Claude API
-(needs `ANTHROPIC_API_KEY`); the full flow is covered by tests with a scripted model.
+approvals pages show their empty states. **Not yet verified:** a run against the real providers
+(needs `GROQ_API_KEY` / `GEMINI_API_KEY`); the full flow is covered by tests with a scripted model.
 
 **Deviation from the proposal:** live events use authenticated API polling (1.5 s while a run is
 active) instead of Supabase Realtime. See DEVELOPMENT_LOG.md.

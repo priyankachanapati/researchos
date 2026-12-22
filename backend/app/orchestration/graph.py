@@ -69,7 +69,9 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     async def plan_node(state: WorkflowState) -> dict[str, Any]:
         ref = _ref(state)
         if deps.llm is None:
-            raise LLMNotConfiguredError("No model credentials are configured (ANTHROPIC_API_KEY).")
+            raise LLMNotConfiguredError(
+                "No model credentials are configured (GROQ_API_KEY or GEMINI_API_KEY)."
+            )
         previous_id = state.get("plan_id")
         feedback = state.get("revision_feedback")
         async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:

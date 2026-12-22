@@ -85,6 +85,6 @@ comparison can be re-run.
 
    Candidate improvements: query expansion or synonyms, and a source-aware boost when the question
    names a framework.
-4. **Generated answers** (citation coverage and verification) are not evaluated yet: this needs the Claude
-   API key. The retrieval and refusal numbers above do not depend on the generator.
+4. **Generated answers** (citation coverage and verification) are not evaluated yet: this needs a Groq or
+   Gemini API key. The retrieval and refusal numbers above do not depend on the generator.
 5. The set has 77 questions, so differences of 1–2 questions (≈0.016–0.032 Hit) are within noise.

@@ -52,11 +52,10 @@ def _http(exc: WorkflowError) -> HTTPException:
 
 @router.get("/system/capabilities", response_model=Capabilities)
 async def capabilities(request: Request, user: CurrentUser) -> Capabilities:
-    settings = request.app.state.settings
-    enabled = settings.anthropic_api_key is not None
+    llm = request.app.state.llm
     return Capabilities(
-        agents_enabled=enabled,
-        agent_model=settings.agent_model if enabled else None,
+        agents_enabled=llm is not None,
+        agent_model=llm.model if llm else None,
         kb_answers_enabled=request.app.state.kb.generation_enabled,
     )
 
@@ -71,10 +70,8 @@ async def rule_catalogue(request: Request, user: CurrentUser) -> list[RuleOut]:
 
 @router.post("/projects/{project_id}/runs", response_model=RunOut, status_code=status.HTTP_201_CREATED)
 async def start_run(project_id: uuid.UUID, request: Request, user: CurrentUser, db: DB) -> RunOut:
-    settings = request.app.state.settings
-    opts = StartOptions(
-        agent_model=settings.agent_model, llm_configured=settings.anthropic_api_key is not None
-    )
+    llm = request.app.state.llm
+    opts = StartOptions(agent_model=llm.model if llm else "none", llm_configured=llm is not None)
     try:
         run = await service.start_run(db, user, project_id, opts)
     except WorkflowError as exc:

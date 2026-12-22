@@ -31,7 +31,8 @@ async def main() -> None:
     llm = llm_from_settings(settings)
     if llm is None:
         logger.warning(
-            "ANTHROPIC_API_KEY not set: agent stages will fail with a clear error until it is configured"
+            "No GROQ_API_KEY or GEMINI_API_KEY set: agent stages will fail with a clear error "
+            "until one is configured"
         )
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

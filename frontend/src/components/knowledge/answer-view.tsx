@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { InlineText, MiniMarkdown } from "./mini-markdown";
 
 /**
- * Renders a grounded answer. Claude returns text segments, each with zero or more
+ * Renders a grounded answer. The answer model returns text segments, each with zero or more
  * citations. We join the segments into one Markdown string, placing a sentinel after each
  * cited segment, and render citation chips at those sentinels. Uncited prose segments get a
  * dashed underline so unsupported text is visible.

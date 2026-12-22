@@ -261,7 +261,7 @@ async def test_permanent_failure_is_reported(database: Database, make_runner, us
     async with make_runner(None) as runner:  # no LLM configured
         assert await drain(runner, run.id) == 1
     r, _, _, events, project = await _state(database, user, run.id)
-    assert r.status == "failed" and "ANTHROPIC_API_KEY" in (r.error or "")
+    assert r.status == "failed" and "GROQ_API_KEY" in (r.error or "")
     assert events[-1] == "run.failed" and project.status == "paused"
 
 

@@ -36,12 +36,11 @@ async def kb_status(request: Request, user: CurrentUser, db: DB) -> KBStatus:
     async with db.user_transaction(user) as s:
         sources = (await s.scalars(select(KBSource).order_by(KBSource.framework, KBSource.name))).all()
         total = int(await s.scalar(select(func.coalesce(func.sum(KBSource.chunk_count), 0))) or 0)
-    settings = request.app.state.settings
     return KBStatus(
         sources=[KBSourceOut.model_validate(x) for x in sources],
         total_chunks=total,
         generation_enabled=svc.generation_enabled,
-        answer_model=settings.kb_answer_model if svc.generation_enabled else None,
+        answer_model=svc.answer_model if svc.generation_enabled else None,
         thresholds=assess([], svc.thresholds)["thresholds"],
     )
 

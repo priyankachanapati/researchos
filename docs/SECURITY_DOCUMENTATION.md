@@ -51,7 +51,7 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 - **No fabricated citations:** every citation is verified against the stored passage text. Unverified
   or uncited text is flagged in the UI and lowers the confidence score.
 - Code includes during ingestion are resolved only inside the fetched checkout (no path traversal).
-- `ANTHROPIC_API_KEY` is server-only. LLM calls happen outside database transactions, with timeouts and
+- `GROQ_API_KEY` and `GEMINI_API_KEY` are server-only (backend `.env`, git-ignored; never sent to the browser). LLM calls happen outside database transactions, with timeouts and
   bounded retries.
 
 ### Orchestration (Phase 3)

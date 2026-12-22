@@ -56,7 +56,9 @@ async def start_run(
     db: Database, user: AuthenticatedUser, project_id: uuid.UUID, opts: StartOptions
 ) -> WorkflowRun:
     if not opts.llm_configured:
-        raise WorkflowError(503, "Agents are not configured on this server (no model API key).")
+        raise WorkflowError(
+            503, "Agents are not configured on this server (set GROQ_API_KEY and/or GEMINI_API_KEY)."
+        )
     async with db.user_transaction(user) as s:
         project = await repo.get_project(s, user, project_id)
         if project is None:

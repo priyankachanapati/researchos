@@ -12,10 +12,10 @@ from urllib.parse import quote, urlsplit, urlunsplit
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.types import Command
 
-from app.core.config import Settings
+from app.core.config import Settings, build_llm
 from app.db.models import Job, ProjectStatus, RunStatus
 from app.db.session import Database
-from app.llm.client import ClaudeLLM, LLMCallError, LLMNotConfiguredError, StructuredLLM
+from app.llm.client import LLMCallError, LLMNotConfiguredError, StructuredLLM
 from app.orchestration import jobs, store
 from app.orchestration.graph import ENGINE, Deps, build_graph
 from app.orchestration.store import RunRef
@@ -37,13 +37,7 @@ def checkpoint_dsn(database_url: str) -> str:
 
 
 def llm_from_settings(settings: Settings) -> StructuredLLM | None:
-    if settings.anthropic_api_key is None:
-        return None
-    return ClaudeLLM(
-        api_key=settings.anthropic_api_key.get_secret_value(),
-        model=settings.agent_model,
-        effort=settings.agent_effort,
-    )
+    return build_llm(settings)
 
 
 class WorkflowRunner:

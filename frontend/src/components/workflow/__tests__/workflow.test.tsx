@@ -105,7 +105,7 @@ describe("RunControl", () => {
     agentsEnabled = false;
     render(<RunControl project={makeProject()} runs={[]} loading={false} />);
     expect(screen.getByRole("button", { name: /Start research/ })).toBeDisabled();
-    expect(screen.getByText(/ANTHROPIC_API_KEY/)).toBeInTheDocument();
+    expect(screen.getByText(/GROQ_API_KEY/)).toBeInTheDocument();
   });
 
   it("starts a run and links to the plan while waiting for approval", async () => {

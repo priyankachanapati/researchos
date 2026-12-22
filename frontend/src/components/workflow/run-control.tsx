@@ -25,7 +25,7 @@ import { RunStatusBadge } from "./run-status";
 
 export function startBlocker(project: Project, agentsEnabled: boolean | undefined, latest: Run | undefined): string | null {
   if (agentsEnabled === false)
-    return "Agents are not configured on this server: an administrator must set ANTHROPIC_API_KEY.";
+    return "Agents are not configured on this server: an administrator must set GROQ_API_KEY and/or GEMINI_API_KEY.";
   if (!project.research_question) return "Add a research question first.";
   if (project.status === "archived") return "Restore the project to start research.";
   if (isActiveRun(latest)) return "A workflow is already running for this project.";

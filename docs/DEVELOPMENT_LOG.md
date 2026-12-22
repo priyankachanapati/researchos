@@ -116,3 +116,32 @@ of answerable questions and refuses 93% of off-topic ones (τ_refuse = 0.35). Se
   uses a shared `ActorType` enum.
 - A privacy test queried a non-existent attribute; it was fixed to load the run by primary key.
 - Ruff rejected `# fmt: skip` inside expressions (RUF028); the markers were removed and lines reformatted.
+
+## 2026-12-23 — LLM providers: Claude replaced by Groq (primary) + Gemini (fallback)
+
+**Why:** no Claude API key is available to the project team; Groq and Google Gemini offer free tiers.
+This deviates from the approved architecture (§19 named Claude) at the user's explicit request.
+
+**Changed**
+- `app/llm/client.py`: `GroqProvider` (strict `json_schema`), `GeminiProvider` (`response_json_schema`),
+  and `FallbackLLM`, which tries them in order, validates every reply with Pydantic and meters every
+  attempt with its provider. Agents and the KB use the same chain.
+- KB answers: Claude's native citations are replaced by schema-constrained *quote citations*
+  (passage number + verbatim quote), still verified mechanically against the stored passage.
+- Settings: `GROQ_API_KEY`, `GEMINI_API_KEY`, `LLM_PRIMARY_MODEL`, `LLM_FALLBACK_MODEL`,
+  `LLM_REASONING_EFFORT`, `LLM_TIMEOUT_S`, `LLM_MAX_OUTPUT_TOKENS`. Removed `ANTHROPIC_API_KEY`,
+  `KB_ANSWER_*`, `AGENT_*`.
+- Dependencies: added `groq` 1.7 and `google-genai` 3.12; removed `anthropic`.
+
+**Defaults chosen from the providers' docs (2026-12):** Groq lists strict structured outputs for the
+`openai/gpt-oss` models; Gemini lists `gemini-3.8-flash` as its current stable Flash model. Free-tier
+quotas change often; both models are configurable.
+
+**Issue found by the new tests:** the schema cleaner removed JSON Schema keywords such as `title`
+everywhere, including a *property* named `title`, which would have made providers omit the plan title.
+Property names are now never filtered.
+
+**Trade-offs:** plan and answer quality from free models is expected to be lower than the original
+design; the symbolic rules and quote verification limit the damage (non-compliant plans cannot be
+approved, unverifiable quotes are flagged). Gemini's free tier may use prompts to improve Google's
+products; avoid confidential research questions on it.

@@ -26,7 +26,7 @@ def _settings(api_key: str | None):  # type: ignore[no-untyped-def]
         clerk_issuer=ISSUER,
         clerk_authorized_parties=[ORIGIN],
         cors_origins=[ORIGIN],
-        anthropic_api_key=api_key,  # type: ignore[arg-type]
+        groq_api_key=api_key,  # type: ignore[arg-type]
     )
 
 
@@ -63,7 +63,11 @@ async def test_full_flow_over_http(
 ) -> None:  # type: ignore[no-untyped-def]
     h = {"Authorization": f"Bearer {make_token(new_user_id())}"}
     caps = (await api.get("/v1/system/capabilities", headers=h)).json()
-    assert caps == {"agents_enabled": True, "agent_model": "claude-opus-5-5", "kb_answers_enabled": False}
+    assert caps == {
+        "agents_enabled": True,
+        "agent_model": "groq/openai/gpt-oss-120b",
+        "kb_answers_enabled": False,
+    }
     pid = await _project(api, h)
 
     r = await api.post(f"/v1/projects/{pid}/runs", headers=h)

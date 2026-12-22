@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1 import dashboard, kb, me, projects, webhooks, workflows
 from app.core.auth import ClerkJWTVerifier, build_jwks_client
-from app.core.config import Settings, get_settings
+from app.core.config import Settings, build_llm, get_settings
 from app.db.session import Database, create_engine
 from app.rag.service import KnowledgeService
 from app.symbolic.engine import default_engine
@@ -72,6 +72,7 @@ def create_app(
 
     app.state.settings = settings
     app.state.rules = default_engine()
+    app.state.llm = build_llm(settings)  # Groq → Gemini chain, or None without keys
 
     app.add_middleware(
         CORSMiddleware,

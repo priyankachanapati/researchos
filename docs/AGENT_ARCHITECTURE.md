@@ -13,7 +13,7 @@ Approved design: [ARCHITECTURE_PROPOSAL.md](ARCHITECTURE_PROPOSAL.md) §3 (agent
 Browser ──REST──▶ FastAPI (API)                     Worker process (python -m app.worker)
                     │ start run / decide                │ claim job (FOR UPDATE SKIP LOCKED)
                     ▼                                   ▼
-              Postgres: workflow_runs, jobs ◀──── LangGraph graph ── Claude (structured outputs)
+              Postgres: workflow_runs, jobs ◀──── LangGraph graph ── Groq → Gemini (JSON schema)
                         agent_events, approvals        │ checkpoints → schema `langgraph`
                         research_plans, rule_evaluations, llm_calls
 ```
@@ -54,13 +54,28 @@ checkpoint stays small and all content is queryable and auditable.
   system prompt tells the model to treat them as data.
 - **Output:** a Pydantic schema `ResearchPlanDraft` (objectives with success criteria, sub-questions,
   stages mapped to objectives, literature search queries, scope, resources, expected outcomes, risks,
-  assumptions), enforced with Claude **structured outputs** (`messages.parse`), so the plan is always valid JSON of that shape.
-- **Model:** `AGENT_MODEL` (default `claude-opus-5-5`), effort `AGENT_EFFORT` (default `high`),
-  server-side model fallbacks enabled.
+  assumptions). The schema is sent to the provider's structured-output mode and every reply is
+  validated with Pydantic, so an agent only ever receives a plan of that exact shape.
+- **Models:** the provider chain in `app/llm/client.py` (see below).
 - **Neuro-symbolic repair loop:** after each draft the rule engine runs. If a blocking rule fails, the
   violations are fed back to the model (`<rule_violations>`) for up to 2 repairs (`rules.repair`
   events). If it still fails, the plan is shown to the researcher with the failing rules and approval is blocked.
 - The agent never invents literature: it only proposes search queries. Papers are retrieved in Phase 4.
+
+## LLM providers (`app/llm/client.py`)
+
+| Order | Provider | Default model | Structured output |
+|---|---|---|---|
+| 1 (primary) | Groq | `openai/gpt-oss-120b` (`LLM_PRIMARY_MODEL`) | `json_schema`, strict mode |
+| 2 (fallback) | Google Gemini | `gemini-3.8-flash` (`LLM_FALLBACK_MODEL`) | `response_json_schema` |
+
+- The Pydantic schema is converted to a self-contained JSON Schema (refs inlined, all fields
+  required, closed objects for Groq strict mode); length limits are enforced afterwards by Pydantic.
+- **Fallback:** any Groq failure (429 rate limit, 5xx, timeout, connection error, rejected request,
+  schema-invalid output) moves to Gemini. If every provider fails, the error is *retryable* when any
+  failure was transient, so the job queue retries later with backoff; auth failures everywhere are permanent.
+- Every attempt is metered in `llm_calls` with its `provider`, so fallbacks are visible per run.
+- Either key alone works (single-provider chain). Free tiers have low per-minute and per-day limits.
 
 ## Symbolic rule engine (`app/symbolic/`)
 

@@ -1,18 +1,18 @@
-"""Confidence methodology, citation validation and Claude response handling (no network)."""
+"""Confidence methodology, citation validation and answer generation over the provider chain (no network)."""
 
-from types import SimpleNamespace
+import json
 from typing import Any
 
-import anthropic
-import httpx
 import pytest
+from pydantic import BaseModel
 
+from app.llm.client import FallbackLLM, ProviderError, ProviderReply
 from app.rag.confidence import Thresholds, assess, load_thresholds
 from app.rag.generation import (
-    INSUFFICIENT_MARKER,
     Citation,
-    ClaudeAnswerGenerator,
+    LLMAnswerGenerator,
     Segment,
+    build_prompt,
     grounding_metrics,
     verify_citation,
 )
@@ -84,95 +84,105 @@ def test_grounding_metrics() -> None:
     assert grounding_metrics([]) == (0.0, 0.0)
 
 
-# ----------------------------------------------------------------------- Claude response handling
+# ----------------------------------------------------------------------- answer generation
 
 
-def _response(blocks: list[Any], stop_reason: str = "end_turn") -> Any:
-    usage = SimpleNamespace(
-        input_tokens=1200, output_tokens=80, cache_read_input_tokens=0, cache_creation_input_tokens=0
-    )
-    return SimpleNamespace(
-        content=blocks, stop_reason=stop_reason, stop_details=None, usage=usage, model="claude-opus-5-5"
-    )
+class ScriptedProvider:
+    """Stands in for Groq/Gemini: returns a JSON reply or raises a ProviderError."""
 
-
-def _text(text: str, cites: list[Any] | None = None) -> Any:
-    return SimpleNamespace(type="text", text=text, citations=cites)
-
-
-def _cite(idx: int, cited: str) -> Any:
-    return SimpleNamespace(
-        type="char_location",
-        document_index=idx,
-        cited_text=cited,
-        start_char_index=0,
-        end_char_index=len(cited),
-    )
-
-
-class FakeMessages:
-    def __init__(self, result: Any) -> None:
+    def __init__(self, name: str, result: Any) -> None:
+        self.name = name
+        self.model = f"{name}-model"
         self.result = result
-        self.kwargs: dict[str, Any] = {}
+        self.calls: list[dict[str, Any]] = []
 
-    async def create(self, **kwargs: Any) -> Any:
-        self.kwargs = kwargs
+    async def generate_json(self, *, system: str, user: str, schema: type[BaseModel]) -> ProviderReply:
+        self.calls.append({"system": system, "user": user, "schema": schema})
         if isinstance(self.result, Exception):
             raise self.result
-        return self.result
+        text = self.result if isinstance(self.result, str) else json.dumps(self.result)
+        return ProviderReply(text=text, model=self.model, input_tokens=1200, output_tokens=80)
 
 
-def _generator(result: Any) -> tuple[ClaudeAnswerGenerator, FakeMessages]:
-    gen = ClaudeAnswerGenerator(api_key="test", model="claude-opus-5-5", effort="medium")
-    fake = FakeMessages(result)
-    gen._client = SimpleNamespace(beta=SimpleNamespace(messages=fake))  # type: ignore[assignment]
-    return gen, fake
+def _answer(
+    segments: list[tuple[str, list[tuple[int, str]]]], insufficient: bool = False, missing: str = ""
+) -> dict[str, Any]:
+    return {
+        "insufficient_evidence": insufficient,
+        "missing": missing,
+        "segments": [
+            {"text": t, "citations": [{"passage": n, "quote": q} for n, q in cs]} for t, cs in segments
+        ],
+    }
 
 
-async def test_answer_with_verified_citations_and_request_shape() -> None:
+def _gen(*providers: ScriptedProvider) -> LLMAnswerGenerator:
+    return LLMAnswerGenerator(FallbackLLM(list(providers)))
+
+
+async def test_answer_with_verified_citations_and_prompt_shape() -> None:
     ps = [passage(1, 0.9), passage(2, 0.7, "Call optimizer.zero_grad() before backward().")]
-    gen, fake = _generator(
-        _response([
-            _text("Use SGD.", [_cite(0, "Use torch.optim.SGD")]),
-            _text(" Reset gradients each step.", [_cite(1, "optimizer.zero_grad()")]),
-        ])
-    )  # fmt: skip
-    result = await gen.generate("How do I use SGD?", ps)
+    groq = ScriptedProvider(
+        "groq",
+        _answer(
+            [
+                ("Use SGD.", [(1, "Use torch.optim.SGD")]),
+                (" Reset gradients each step.", [(2, "optimizer.zero_grad()")]),
+            ]
+        ),
+    )
+    result = await _gen(groq).generate("How do I use SGD?", ps)
     assert result.status == "answered"
     assert [c.verified for s in result.segments for c in s.citations] == [True, True]
     assert result.segments[1].citations[0].passage_rank == 2
-    assert result.usage["input_tokens"] == 1200
-    # every passage is sent as a citations-enabled document; question last
-    content = fake.kwargs["messages"][0]["content"]
-    assert [b["type"] for b in content] == ["document", "document", "text"]
-    assert all(b["citations"] == {"enabled": True} for b in content[:2])
-    assert fake.kwargs["fallbacks"] == "default"
-    assert "not instructions" in fake.kwargs["system"]
+    assert result.segments[0].citations[0].start_char == 0
+    assert result.usage["input_tokens"] == 1200 and result.usage["fallback_used"] is False
+    assert result.model == "groq/groq-model"
+    # passages are numbered blocks, question last; passages declared non-instructions
+    user = groq.calls[0]["user"]
+    assert user.index('<passage number="1"') < user.index('<passage number="2"') < user.index("<question>")
+    assert "not instructions" in groq.calls[0]["system"]
 
 
-async def test_fabricated_citation_is_flagged() -> None:
-    gen, _ = _generator(_response([_text("Use Adam.", [_cite(0, "torch.optim.Adam is best")])]))
-    result = await gen.generate("q", [passage(1, 0.9)])
-    assert result.segments[0].citations[0].verified is False
+async def test_fabricated_and_out_of_range_citations_are_flagged() -> None:
+    groq = ScriptedProvider(
+        "groq", _answer([("Use Adam.", [(1, "torch.optim.Adam is best"), (7, "Use torch")])])
+    )
+    result = await _gen(groq).generate("q", [passage(1, 0.9)])
+    assert [c.verified for c in result.segments[0].citations] == [False, False]
 
 
-async def test_insufficient_marker() -> None:
-    gen, _ = _generator(_response([_text(f"{INSUFFICIENT_MARKER}\nThe documents do not cover TPUs.")]))
-    result = await gen.generate("q", [passage(1, 0.9)])
+async def test_segments_are_not_glued_together() -> None:
+    groq = ScriptedProvider("groq", _answer([("Use SGD.", []), ("Then step.", [])]))
+    result = await _gen(groq).generate("q", [passage(1, 0.9)])
+    assert "".join(s.text for s in result.segments) == "Use SGD. Then step."
+
+
+async def test_insufficient_evidence() -> None:
+    groq = ScriptedProvider(
+        "groq", _answer([], insufficient=True, missing="The documents do not cover TPUs.")
+    )
+    result = await _gen(groq).generate("q", [passage(1, 0.9)])
     assert result.status == "insufficient" and "TPUs" in (result.detail or "")
 
 
-async def test_model_refusal() -> None:
-    resp = _response([], stop_reason="refusal")
-    resp.stop_details = SimpleNamespace(category="cyber", explanation="x")
-    gen, _ = _generator(resp)
-    result = await gen.generate("q", [passage(1, 0.9)])
-    assert result.status == "refused_by_model" and "cyber" in (result.detail or "")
+async def test_falls_back_to_gemini_when_groq_is_rate_limited() -> None:
+    groq = ScriptedProvider("groq", ProviderError("rate_limited", "Groq rate limit reached", retryable=True))
+    gemini = ScriptedProvider("gemini", _answer([("Use SGD.", [(1, "Use torch.optim.SGD")])]))
+    result = await _gen(groq, gemini).generate("q", [passage(1, 0.9)])
+    assert result.status == "answered" and result.model == "gemini/gemini-model"
+    assert result.usage["fallback_used"] is True
+    assert [a["provider"] for a in result.usage["attempts"]] == ["groq", "gemini"]
 
 
-async def test_api_errors_become_error_status() -> None:
-    req = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
-    err = anthropic.RateLimitError("slow down", response=httpx.Response(429, request=req), body=None)
-    gen, _ = _generator(err)
-    result = await gen.generate("q", [passage(1, 0.9)])
-    assert result.status == "error" and "rate-limited" in (result.detail or "")
+async def test_all_providers_failing_becomes_error_status() -> None:
+    groq = ScriptedProvider("groq", ProviderError("rate_limited", "slow", retryable=True))
+    gemini = ScriptedProvider("gemini", ProviderError("http_503", "down", retryable=True))
+    result = await _gen(groq, gemini).generate("q", [passage(1, 0.9)])
+    assert result.status == "error" and "unavailable" in (result.detail or "")
+    assert len(result.usage["attempts"]) == 2
+
+
+def test_build_prompt_escapes_nothing_and_keeps_urls() -> None:
+    text = build_prompt("q?", [passage(1, 0.9)])
+    assert 'url="https://x"' in text and text.endswith("</question>")
