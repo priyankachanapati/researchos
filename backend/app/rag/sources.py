@@ -127,9 +127,17 @@ def fetch_source(config: SourceConfig, cache_dir: Path) -> FetchedSource:
     if not (checkout / ".git").exists():
         checkout.parent.mkdir(parents=True, exist_ok=True)
         _git(
-            "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse",
-            "--branch", config.ref, config.repo, str(checkout),
-        )  # fmt: skip
+            "clone",
+            "--quiet",
+            "--depth",
+            "1",
+            "--filter=blob:none",
+            "--sparse",
+            "--branch",
+            config.ref,
+            config.repo,
+            str(checkout),
+        )
     else:
         _git("fetch", "--quiet", "--depth", "1", "origin", config.ref, cwd=checkout)
         _git("checkout", "--quiet", "FETCH_HEAD", cwd=checkout)

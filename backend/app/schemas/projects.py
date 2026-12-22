@@ -86,6 +86,8 @@ class ActivityEntryOut(AuditEntryOut):
 
 class DashboardSummary(BaseModel):
     total_projects: int
+    active_runs: int
+    pending_approvals: int
     by_status: dict[ProjectStatus, int]
     research_question_versions: int
     last_activity_at: datetime | None

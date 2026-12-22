@@ -24,6 +24,7 @@ async def test_summary_counts_only_own_projects(client: httpx.AsyncClient, make_
 
     empty = (await client.get("/v1/dashboard/summary", headers=me)).json()
     assert empty["total_projects"] == 0
+    assert empty["active_runs"] == 0 and empty["pending_approvals"] == 0
     assert empty["last_activity_at"] is None
     assert set(empty["by_status"]) == {"draft", "active", "paused", "completed", "archived"}
 

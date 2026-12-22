@@ -66,3 +66,28 @@ RRF score.
 
 RLS: `kb_*` are readable by every authenticated user and writable only by `service_role` (ingestion).
 `rag_queries` is owner-only for select and insert, with insert limited to the listed columns.
+
+## Implemented (migration `20261222000300_orchestration`)
+
+Enums: `run_status` (queued, running, waiting_approval, completed, failed, cancelled), `stage_status`,
+`approval_status` (pending, approved, rejected, revision_requested, cancelled), `approval_gate`
+(plan, gap, design, code, plan_change, report).
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `workflow_runs` | One research run of a project | Partial unique index: at most one queued/running/waiting run per project. Stores `seed`, `config`, `question_version`, `current_stage`, `completed_through`, `error` |
+| `stage_executions` | One attempt of one stage | Unique `(run_id, stage, attempt)`; links to its output artifact |
+| `agent_events` | Append-only activity log | `bigint` id used as the polling cursor; updates blocked by trigger |
+| `llm_calls` | Metering of every model call | Tokens, latency, prompt hash, status |
+| `research_plans` | Versioned plans | Unique `(project_id, version)`; `author_type` agent/user; `based_on`, `revision_feedback`, `rules_passed` |
+| `approvals` | Human checkpoints | Unique `(run_id, gate, target_id)`; decision, feedback, decided_at |
+| `rule_evaluations` | Symbolic rule trace | Rule id + version, verdict, severity, explanation, details per target |
+| `jobs` | Worker queue | Lease (`locked_until`, `locked_by`), attempts/max_attempts, `run_after` backoff |
+
+Schema `langgraph` holds the LangGraph checkpoint tables (created by the worker's `setup()`); public
+access is revoked.
+
+**Access:** `authenticated` has SELECT only on the seven user-facing tables, with owner RLS policies
+(`research_plans` via the owning project). All writes go through the backend's `service_role`
+transactions, so the audit log attributes them to the agent or the user. `jobs` has RLS enabled and no
+policies (backend only). Audit triggers cover `workflow_runs`, `research_plans` and `approvals`.

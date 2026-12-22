@@ -43,7 +43,13 @@ real migrations against Supabase before deploying.
 cd backend && cp .env.example .env && uv sync
 uv run uvicorn app.main:create_app --factory --reload --port 8000
 curl localhost:8000/health/ready
+# In a second terminal: the agent worker (needed for research runs)
+uv run python -m app.worker
 ```
+The worker needs a **direct or session-mode** Postgres connection (port 5432), not the transaction
+pooler (6543): the LangGraph checkpointer selects its private schema through a connection startup
+option (`search_path=langgraph`), which transaction pooling does not preserve. It creates its `langgraph` schema tables on first start. It stops cleanly on
+SIGTERM; an interrupted job is reclaimed after its 5-minute lease.
 
 ## 4. Frontend
 Local: `cd frontend && cp .env.example .env.local && npm install && npm run dev`.

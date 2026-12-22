@@ -51,8 +51,9 @@ describe("StatCards", () => {
   it("shows the API's counts verbatim", () => {
     render(<StatCards summary={summary} />);
     expect(screen.getByTestId("stat-Research projects")).toHaveTextContent("7");
-    expect(screen.getByTestId("stat-Drafts")).toHaveTextContent("4");
-    expect(screen.getByTestId("stat-Active workflows")).toHaveTextContent("0");
+    expect(screen.getByTestId("stat-Pending approvals")).toHaveTextContent("2");
+    expect(screen.getByTestId("stat-Active workflows")).toHaveTextContent("1");
+    expect(screen.getByRole("link", { name: "Open pending approvals" })).toHaveAttribute("href", "/approvals");
     expect(screen.getByTestId("stat-Question revisions")).toHaveTextContent("11");
     expect(screen.getByText("2 archived")).toBeInTheDocument();
   });

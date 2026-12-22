@@ -11,6 +11,10 @@ import {
 import {
   api,
   kbApi,
+  workflowApi,
+  isActiveRun,
+  type AgentEvent,
+  type ApprovalDecision,
   type Project,
   type ProjectCreateInput,
   type ProjectListParams,
@@ -191,5 +195,133 @@ export function useKBAsk() {
       qc.setQueryData(["kb", "history", answer.id], answer);
       void qc.invalidateQueries({ queryKey: ["kb", "history"], exact: true });
     },
+  });
+}
+
+// ----------------------------------------------------------------------------- workflows
+
+const ACTIVE_POLL_MS = 1500;
+
+export function useCapabilities() {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["capabilities"],
+    queryFn: () => workflowApi.capabilities(getToken),
+    enabled: ready,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useRules() {
+  const { getToken, ready } = useToken();
+  return useQuery({ queryKey: ["rules"], queryFn: () => workflowApi.rules(getToken), enabled: ready, staleTime: Infinity });
+}
+
+export function useProjectRuns(projectId: string) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "runs"],
+    queryFn: () => workflowApi.listRuns(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    // Poll only while a run is in progress.
+    refetchInterval: (q) => (q.state.data?.some((r) => isActiveRun(r)) ? ACTIVE_POLL_MS : false),
+  });
+}
+
+export function useRunDetail(runId: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["run", runId],
+    queryFn: () => workflowApi.runDetail(getToken, runId as string),
+    enabled: ready && Boolean(runId),
+    refetchInterval: (q) => (isActiveRun(q.state.data?.run) ? ACTIVE_POLL_MS : false),
+  });
+}
+
+/** Incremental event stream: fetches only events newer than the last one seen. */
+export function useRunEvents(runId: string | null, active: boolean) {
+  const { getToken, ready } = useToken();
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: ["run", runId, "events"],
+    queryFn: async () => {
+      const previous = qc.getQueryData<AgentEvent[]>(["run", runId, "events"]) ?? [];
+      const after = previous.length ? previous[previous.length - 1].id : 0;
+      const fresh = await workflowApi.events(getToken, runId as string, after);
+      return fresh.length ? [...previous, ...fresh] : previous;
+    },
+    enabled: ready && Boolean(runId),
+    refetchInterval: active ? ACTIVE_POLL_MS : false,
+  });
+}
+
+/** `poll`: refetch while an agent may be producing a new version. */
+export function useProjectPlans(projectId: string, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "plans"],
+    queryFn: () => workflowApi.listPlans(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    refetchInterval: poll ? ACTIVE_POLL_MS : false,
+  });
+}
+
+export function usePlanDetail(planId: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["plan", planId],
+    queryFn: () => workflowApi.planDetail(getToken, planId as string),
+    enabled: ready && Boolean(planId),
+  });
+}
+
+export function useApprovals(status: "pending" | "decided" | "all" = "pending") {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["approvals", status],
+    queryFn: () => workflowApi.approvals(getToken, status),
+    enabled: ready,
+    refetchInterval: status === "pending" ? 10_000 : false,
+  });
+}
+
+function useInvalidateWorkflow() {
+  const qc = useQueryClient();
+  return (projectId?: string) => {
+    void qc.invalidateQueries({ queryKey: ["approvals"] });
+    void qc.invalidateQueries({ queryKey: ["run"] });
+    void qc.invalidateQueries({ queryKey: ["plan"] });
+    void qc.invalidateQueries({ queryKey: queryKeys.summary });
+    void qc.invalidateQueries({ queryKey: queryKeys.activity });
+    void qc.invalidateQueries({ queryKey: ["projects"] });
+    if (projectId) void qc.invalidateQueries({ queryKey: ["project", projectId] });
+  };
+}
+
+export function useStartRun(projectId: string) {
+  const { getToken } = useAuth();
+  const invalidate = useInvalidateWorkflow();
+  return useMutation({
+    mutationFn: () => workflowApi.startRun(getToken, projectId),
+    onSuccess: () => invalidate(projectId),
+  });
+}
+
+export function useCancelRun(projectId: string) {
+  const { getToken } = useAuth();
+  const invalidate = useInvalidateWorkflow();
+  return useMutation({
+    mutationFn: (runId: string) => workflowApi.cancelRun(getToken, runId),
+    onSuccess: () => invalidate(projectId),
+  });
+}
+
+export function useDecide(projectId?: string) {
+  const { getToken } = useAuth();
+  const invalidate = useInvalidateWorkflow();
+  return useMutation({
+    mutationFn: ({ approvalId, decision, feedback }: { approvalId: string; decision: ApprovalDecision; feedback?: string }) =>
+      workflowApi.decide(getToken, approvalId, decision, feedback),
+    onSuccess: (a) => invalidate(projectId ?? a.project_id),
   });
 }

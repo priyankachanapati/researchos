@@ -54,6 +54,18 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 - `ANTHROPIC_API_KEY` is server-only. LLM calls happen outside database transactions, with timeouts and
   bounded retries.
 
+### Orchestration (Phase 3)
+- **Agents never run in the API process.** The API only enqueues jobs; a separate worker executes them.
+- **Approvals cannot be forged:** users have no write grants on workflow tables. A decision is accepted
+  only through the API, which checks ownership, that the approval is still pending (row lock), and
+  APPROVAL-001, then writes the decision and the resume job atomically.
+- **Prompt injection:** the research question, description and researcher feedback are passed to the
+  model in tagged blocks marked as data. The agent has no tools in Phase 3, and its output is
+  constrained to a fixed schema and then checked by deterministic rules before a human sees it.
+- **No fabricated literature:** the Planning agent outputs search queries only, never citations.
+- LangGraph checkpoints live in a private `langgraph` schema not exposed to API roles.
+- Every model call is recorded (`llm_calls`) with a prompt hash, not the prompt text.
+
 ## Required Clerk configuration
 Clerk Dashboard → Sessions → Customize session token:
 ```json
@@ -61,8 +73,9 @@ Clerk Dashboard → Sessions → Customize session token:
 ```
 To make a user an admin, set their public metadata to `{"role": "admin"}`.
 Enable the Supabase integration in Clerk and add Clerk as a third-party auth provider in Supabase
-(needed for browser-side Realtime under RLS from Phase 3).
+(needed only if browser-side Supabase Realtime is adopted; Phase 3 uses authenticated API polling).
 
 ## Known gaps (tracked)
 - Rate limiting on the API → Phase 10.
-- Code-execution sandbox, prompt-injection handling → Phases 3–6.
+- Code-execution sandbox → Phase 6. Prompt-injection hardening for retrieved papers → Phase 4.
+- Per-user limits on runs and model spend → Phase 10.

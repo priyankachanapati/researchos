@@ -7,12 +7,12 @@ Eight specialised agents (planning, literature analysis, synthesis, gap identifi
 design, coding, results analysis, report generation) coordinated by an Adaptive Research Controller,
 with evidence-grounded RAG, neuro-symbolic validation, energy awareness and human-in-the-loop approvals.
 
-> **Current status: Phases 0–2 complete** (foundations, design system, software AI/ML knowledge base with
-> evaluated hybrid retrieval: [RAG_EVALUATION](docs/RAG_EVALUATION.md)). Authentication, RLS-protected
-> data, the landing page, dashboard, project library, research workspace and settings are implemented
-> and tested (unit, component and API tests) and verified in the browser with a real sign-in, as is the
-> knowledge base (retrieval, confidence, refusal). Grounded answer generation is implemented but needs
-> `ANTHROPIC_API_KEY`. **No agents or experiment execution yet** (Phases 3–9).
+> **Current status: Phases 0–3 complete** (foundations, design system, software AI/ML knowledge base
+> with evaluated hybrid retrieval ([RAG_EVALUATION](docs/RAG_EVALUATION.md)), and the orchestration core
+> with the **Research Planning Agent**, symbolic rule checks and a human approval checkpoint
+> ([AGENT_ARCHITECTURE](docs/AGENT_ARCHITECTURE.md))). Everything is tested and browser-checked.
+> Grounded KB answers and live agent runs need `ANTHROPIC_API_KEY` in `backend/.env`; without it the UI
+> says so. The other seven agents and experiment execution arrive in Phases 4–9.
 > See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Repository layout
@@ -20,7 +20,7 @@ with evidence-grounded RAG, neuro-symbolic validation, energy awareness and huma
 ```
 researchos/
   frontend/     Next.js 16 (App Router) + TypeScript + Tailwind + shadcn/ui + Clerk
-  backend/      FastAPI API service (agent worker added in Phase 3)
+  backend/      FastAPI API service + agent worker (python -m app.worker)
   supabase/     SQL migrations — the single source of truth for the schema
   docs/         Architecture, plan, schema, API, security, testing, deployment docs
   .github/      CI (lint, type-check, tests, build)
@@ -39,6 +39,7 @@ supabase db push --db-url "$SUPABASE_DB_URL"
 cd backend && cp .env.example .env   # fill in values
 uv sync
 uv run uvicorn app.main:create_app --factory --reload --port 8000
+uv run python -m app.worker          # second terminal: runs the agents
 
 # 3. Frontend
 cd frontend && cp .env.example .env.local   # fill in values

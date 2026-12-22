@@ -89,6 +89,8 @@ export interface ActivityEntry extends AuditEntry {
 
 export interface DashboardSummary {
   total_projects: number;
+  active_runs: number;
+  pending_approvals: number;
   by_status: Record<ProjectStatus, number>;
   research_question_versions: number;
   last_activity_at: string | null;
@@ -123,6 +125,8 @@ function detailMessage(body: unknown, fallback: string): string {
   if (body && typeof body === "object" && "detail" in body) {
     const detail = (body as { detail: unknown }).detail;
     if (typeof detail === "string") return detail;
+    if (detail && typeof detail === "object" && "message" in detail && typeof (detail as { message: unknown }).message === "string")
+      return (detail as { message: string }).message;
     if (Array.isArray(detail) && detail.length > 0) {
       const first = detail[0] as { msg?: unknown };
       if (typeof first?.msg === "string") return first.msg;
@@ -308,3 +312,166 @@ export const kbApi = {
   historyItem: (t: TokenGetter, id: string) =>
     apiFetch<KBAnswer>(`/v1/kb/history/${encodeURIComponent(id)}`, t),
 };
+
+// ----------------------------------------------------------------------------- workflows (Phase 3)
+
+export type RunStatus = "queued" | "running" | "waiting_approval" | "completed" | "failed" | "cancelled";
+export const ACTIVE_RUN_STATUSES: RunStatus[] = ["queued", "running", "waiting_approval"];
+
+export interface Capabilities {
+  agents_enabled: boolean;
+  agent_model: string | null;
+  kb_answers_enabled: boolean;
+}
+
+export interface Run {
+  id: string;
+  project_id: string;
+  status: RunStatus;
+  current_stage: ResearchStage | null;
+  completed_through: ResearchStage | null;
+  question_version: number;
+  seed: number;
+  config: Record<string, unknown>;
+  error: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+export interface StageExecution {
+  id: string;
+  stage: ResearchStage;
+  attempt: number;
+  status: "running" | "succeeded" | "failed" | "waiting_approval" | "superseded";
+  output_type: string | null;
+  output_id: string | null;
+  error: string | null;
+  started_at: string;
+  ended_at: string | null;
+}
+
+export interface RunDetail {
+  run: Run;
+  stages: StageExecution[];
+  usage: {
+    calls: number;
+    input_tokens: number;
+    output_tokens: number;
+    total_latency_ms: number;
+    by_model: Record<string, { calls: number; input_tokens: number; output_tokens: number; latency_ms: number }>;
+  };
+  pending_approval_id: string | null;
+}
+
+export interface AgentEvent {
+  id: number;
+  run_id: string;
+  stage: ResearchStage | null;
+  agent: string;
+  type: string;
+  message: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface PlanContent {
+  title: string;
+  research_question: string;
+  summary: string;
+  objectives: { id: string; statement: string; success_criteria: string[] }[];
+  sub_questions: { id: string; question: string; objective_ids: string[] }[];
+  stages: { stage: ResearchStage; goal: string; tasks: string[]; outputs: string[]; objective_ids: string[] }[];
+  search_queries: string[];
+  scope: { in_scope: string[]; out_of_scope: string[] };
+  resources: { type: string; name: string; purpose: string }[];
+  expected_outcomes: string[];
+  risks: { risk: string; mitigation: string }[];
+  assumptions: string[];
+}
+
+export interface Plan {
+  id: string;
+  project_id: string;
+  run_id: string | null;
+  version: number;
+  content: PlanContent;
+  status: "draft" | "pending_approval" | "approved" | "rejected" | "superseded";
+  author_type: "agent" | "user" | "system";
+  author_id: string;
+  based_on: string | null;
+  revision_feedback: string | null;
+  rules_passed: boolean;
+  created_at: string;
+}
+
+export interface RuleEvaluation {
+  rule_id: string;
+  rule_version: number;
+  title: string | null;
+  passed: boolean;
+  severity: "error" | "warning" | "info";
+  explanation: string;
+  details: Record<string, unknown>;
+}
+
+export type ApprovalDecision = "approve" | "reject" | "request_revision";
+
+export interface Approval {
+  id: string;
+  project_id: string;
+  project_title: string | null;
+  run_id: string;
+  gate: "plan" | "gap" | "design" | "code" | "plan_change" | "report";
+  target_type: string;
+  target_id: string;
+  target_version: number;
+  status: "pending" | "approved" | "rejected" | "revision_requested" | "cancelled";
+  summary: { title?: string; objectives?: number; stages?: number; search_queries?: number; failing_rules?: string[] };
+  feedback: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface PlanDetail {
+  plan: Plan;
+  evaluations: RuleEvaluation[];
+  approval: Approval | null;
+}
+
+export interface Rule {
+  id: string;
+  version: number;
+  applies_to: string;
+  severity: string;
+  title: string;
+  description: string;
+  rationale: string;
+}
+
+const enc = encodeURIComponent;
+
+export const workflowApi = {
+  capabilities: (t: TokenGetter) => apiFetch<Capabilities>("/v1/system/capabilities", t),
+  rules: (t: TokenGetter) => apiFetch<Rule[]>("/v1/rules", t),
+  startRun: (t: TokenGetter, projectId: string) =>
+    apiFetch<Run>(`/v1/projects/${enc(projectId)}/runs`, t, { method: "POST" }),
+  listRuns: (t: TokenGetter, projectId: string) => apiFetch<Run[]>(`/v1/projects/${enc(projectId)}/runs`, t),
+  runDetail: (t: TokenGetter, runId: string) => apiFetch<RunDetail>(`/v1/runs/${enc(runId)}`, t),
+  cancelRun: (t: TokenGetter, runId: string) => apiFetch<Run>(`/v1/runs/${enc(runId)}/cancel`, t, { method: "POST" }),
+  events: (t: TokenGetter, runId: string, afterId = 0) =>
+    apiFetch<AgentEvent[]>(`/v1/runs/${enc(runId)}/events?after_id=${afterId}`, t),
+  listPlans: (t: TokenGetter, projectId: string) => apiFetch<Plan[]>(`/v1/projects/${enc(projectId)}/plans`, t),
+  planDetail: (t: TokenGetter, planId: string) => apiFetch<PlanDetail>(`/v1/plans/${enc(planId)}`, t),
+  approvals: (t: TokenGetter, status: "pending" | "decided" | "all" = "pending") =>
+    apiFetch<Approval[]>(`/v1/approvals?status=${status}`, t),
+  decide: (t: TokenGetter, approvalId: string, decision: ApprovalDecision, feedback?: string) =>
+    apiFetch<Approval>(`/v1/approvals/${enc(approvalId)}/decision`, t, {
+      method: "POST",
+      body: JSON.stringify({ decision, feedback: feedback?.trim() || null }),
+    }),
+};
+
+export function isActiveRun(run: Pick<Run, "status"> | null | undefined): boolean {
+  return Boolean(run && ACTIVE_RUN_STATUSES.includes(run.status));
+}

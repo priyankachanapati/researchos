@@ -147,9 +147,12 @@ class ClaudeAnswerGenerator:
         if response.stop_reason == "refusal":
             category = response.stop_details.category if response.stop_details else None
             return GenerationResult(
-                status="refused_by_model", model=response.model, usage=usage, latency_ms=latency,
+                status="refused_by_model",
+                model=response.model,
+                usage=usage,
+                latency_ms=latency,
                 detail=f"The model declined to answer (category: {category}).",
-            )  # fmt: skip
+            )
 
         segments: list[Segment] = []
         for block in response.content:

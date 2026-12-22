@@ -8,7 +8,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 0. Foundations | Monorepo, git, docs, core migrations + RLS, Clerk in Next.js, FastAPI Clerk JWT verification, CI, authz tests | ✅ 2026-12-22 |
 | 1. Design system & shell | shadcn/ui theme, landing, app shell, dashboard, project creation/list/detail UI, component tests | ✅ 2026-12-22 (browser-verified) |
 | 2. Software KB RAG | Ingestion, chunking, embeddings (pgvector), hybrid search, reranker, confidence + refusal, "Ask the KB" | ✅ 2026-12-22 (answer generation awaits an API key) |
-| 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events + Realtime, approvals, rule engine, LLM metering, Planning agent | ⏳ |
+| 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events (polled), approvals, rule engine, LLM metering, Planning agent | ✅ 2026-12-22 (live agent run awaits an API key) |
 | 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ⏳ |
 | 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ⏳ |
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ⏳ |
@@ -87,3 +87,27 @@ Fixed during verification:
 **Honesty rules applied in the UI:** pipeline stages show "Not started" until the workflow engine
 (Phase 3) sets `current_stage`. "Active workflows" is the real count of `active` projects (0 for now).
 There are no placeholder metrics, testimonials or navigation links to unbuilt pages.
+
+## Phase 3 — Orchestration core and Planning agent (✅ implemented; live model run pending a key)
+
+**Built**
+- Migration `…0300_orchestration`: runs, stage executions, append-only agent events, LLM call metering,
+  versioned research plans, approvals, rule evaluations, job queue; private `langgraph` checkpoint schema.
+- Worker process (`python -m app.worker`): Postgres job queue with leases, heartbeat, stale-lease
+  reclaim, exponential backoff; LangGraph graph with Postgres checkpoints and `interrupt()` approvals.
+- Research Planning Agent with Claude structured outputs, and a neuro-symbolic repair loop driven by
+  9 versioned rules (`/v1/rules`).
+- API: start/cancel runs, run detail with usage, incremental events, plan versions with rule traces,
+  approvals inbox and atomic decisions (approve / request revision / reject; edit-then-approve via API).
+- UI: run control and live pipeline on the workspace, **Research plan** tab (plan document, version
+  picker, decision panel, rule trace), **Agent activity** tab (runs, stage table, token usage, live
+  event log), **Approvals** inbox with pending/history and a sidebar badge, dashboard counts.
+
+**Verification:** backend 115 tests (33 new, including crash recovery and resume in a fresh process),
+frontend 50 tests (12 new); lint, strict type-checks and production build pass. Browser-checked
+without an API key: the workspace shows agents disabled with the reason, and the plan, activity and
+approvals pages show their empty states. **Not yet verified:** a run against the real Claude API
+(needs `ANTHROPIC_API_KEY`); the full flow is covered by tests with a scripted model.
+
+**Deviation from the proposal:** live events use authenticated API polling (1.5 s while a run is
+active) instead of Supabase Realtime. See DEVELOPMENT_LOG.md.

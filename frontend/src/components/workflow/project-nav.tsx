@@ -1,0 +1,35 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Activity, ClipboardList, LayoutPanelLeft } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export function ProjectNav({ projectId, pendingApproval }: { projectId: string; pendingApproval?: boolean }) {
+  const pathname = usePathname();
+  const base = `/projects/${projectId}`;
+  const items = [
+    { href: base, label: "Overview", icon: LayoutPanelLeft, active: pathname === base },
+    { href: `${base}/plan`, label: "Research plan", icon: ClipboardList, active: pathname.startsWith(`${base}/plan`), dot: pendingApproval },
+    { href: `${base}/monitor`, label: "Agent activity", icon: Activity, active: pathname.startsWith(`${base}/monitor`) },
+  ];
+  return (
+    <nav aria-label="Project sections" className="-mb-px flex gap-1 overflow-x-auto border-b">
+      {items.map((it) => (
+        <Link
+          key={it.href}
+          href={it.href}
+          aria-current={it.active ? "page" : undefined}
+          className={cn(
+            "relative inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors",
+            it.active ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <it.icon className="size-4" />
+          {it.label}
+          {it.dot && <span className="size-1.5 rounded-full bg-warning" aria-label="approval pending" />}
+        </Link>
+      ))}
+    </nav>
+  );
+}

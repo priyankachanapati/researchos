@@ -108,11 +108,43 @@ def clean_inline(text: str) -> str:
 
 # --------------------------------------------------------------------------- Markdown / MyST / MDX
 
-_MYST_DROP = {"toctree", "autosummary", "currentmodule", "contents", "image", "figure", "raw", "include",
-              "py:currentmodule", "automodule", "only", "glossary"}  # fmt: skip
-_ADMONITIONS = {"note", "warning", "tip", "important", "seealso", "caution", "attention", "danger",
-                "hint", "info", "check", "example", "deprecated", "versionadded", "versionchanged",
-                "admonition", "dropdown", "topic", "error", "success", "question"}  # fmt: skip
+_MYST_DROP = {
+    "toctree",
+    "autosummary",
+    "currentmodule",
+    "contents",
+    "image",
+    "figure",
+    "raw",
+    "include",
+    "py:currentmodule",
+    "automodule",
+    "only",
+    "glossary",
+}
+_ADMONITIONS = {
+    "note",
+    "warning",
+    "tip",
+    "important",
+    "seealso",
+    "caution",
+    "attention",
+    "danger",
+    "hint",
+    "info",
+    "check",
+    "example",
+    "deprecated",
+    "versionadded",
+    "versionchanged",
+    "admonition",
+    "dropdown",
+    "topic",
+    "error",
+    "success",
+    "question",
+}
 _AUTODOC = re.compile(r"^\s*\.\. auto(?:function|class|method|module|data|attribute|exception)::\s*(\S+)")
 
 
@@ -336,10 +368,28 @@ _RST_CODE_DIRECTIVES = {
     "ipython",
     "literalinclude",
 }
-_RST_TEXT_DIRECTIVES = _ADMONITIONS | {"rubric", "centered", "math", "container", "sidebar", "plot", "tab", "tabs",
-                                       "tab-item", "tab-set", "grid", "grid-item", "grid-item-card", "card",
-                                       "list-table", "table", "csv-table", "highlights", "epigraph",
-                                       "currentmodule-ignore"}  # fmt: skip
+_RST_TEXT_DIRECTIVES = _ADMONITIONS | {
+    "rubric",
+    "centered",
+    "math",
+    "container",
+    "sidebar",
+    "plot",
+    "tab",
+    "tabs",
+    "tab-item",
+    "tab-set",
+    "grid",
+    "grid-item",
+    "grid-item-card",
+    "card",
+    "list-table",
+    "table",
+    "csv-table",
+    "highlights",
+    "epigraph",
+    "currentmodule-ignore",
+}
 
 
 def _is_adornment(line: str) -> bool:

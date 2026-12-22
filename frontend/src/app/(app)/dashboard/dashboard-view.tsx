@@ -100,11 +100,17 @@ export function StatCards({ summary }: { summary: DashboardSummary }) {
       note: `${s.archived} archived`,
       icon: FolderKanban,
     },
-    { label: "Drafts", value: s.draft, note: "Waiting for a workflow run", icon: FilePen },
+    {
+      label: "Pending approvals",
+      value: summary.pending_approvals,
+      note: summary.pending_approvals ? "Agents are waiting for your decision" : "Nothing waiting for you",
+      icon: FilePen,
+      href: summary.pending_approvals ? "/approvals" : undefined,
+    },
     {
       label: "Active workflows",
-      value: s.active,
-      note: "Agent workflows ship in Phase 3",
+      value: summary.active_runs,
+      note: `${s.draft} draft project${s.draft === 1 ? "" : "s"}`,
       icon: Workflow,
     },
     {
@@ -119,7 +125,10 @@ export function StatCards({ summary }: { summary: DashboardSummary }) {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c, i) => (
           <motion.div key={c.label} variants={fadeUp} initial="hidden" animate="show" custom={i}>
-            <Card className="gap-3 py-5">
+            <Card className={cn("relative gap-3 py-5", c.href && "transition-colors hover:border-primary/40")}>
+              {c.href && (
+                <Link href={c.href} className="absolute inset-0 rounded-xl" aria-label={`Open ${c.label.toLowerCase()}`} />
+              )}
               <CardHeader className="px-5">
                 <CardDescription>{c.label}</CardDescription>
                 <CardAction>

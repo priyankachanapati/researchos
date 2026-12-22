@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     kb_answer_model: str = "claude-opus-5-5"
     kb_answer_effort: Literal["low", "medium", "high"] = "medium"
+    # Research agents (Phase 3+). Planning is intelligence-sensitive, so effort defaults to high.
+    agent_model: str = "claude-opus-5-5"
+    agent_effort: Literal["low", "medium", "high", "xhigh"] = "high"
 
     _split_parties = field_validator("clerk_authorized_parties", mode="before")(_split_csv)
     _split_origins = field_validator("cors_origins", mode="before")(_split_csv)

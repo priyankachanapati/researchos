@@ -9,11 +9,12 @@ from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import dashboard, kb, me, projects, webhooks
+from app.api.v1 import dashboard, kb, me, projects, webhooks, workflows
 from app.core.auth import ClerkJWTVerifier, build_jwks_client
 from app.core.config import Settings, get_settings
 from app.db.session import Database, create_engine
 from app.rag.service import KnowledgeService
+from app.symbolic.engine import default_engine
 
 logger = logging.getLogger("researchos")
 
@@ -70,6 +71,7 @@ def create_app(
     )
 
     app.state.settings = settings
+    app.state.rules = default_engine()
 
     app.add_middleware(
         CORSMiddleware,
@@ -108,5 +110,6 @@ def create_app(
     v1.include_router(dashboard.router)
     v1.include_router(webhooks.router)
     v1.include_router(kb.router)
+    v1.include_router(workflows.router)
     app.include_router(v1)
     return app

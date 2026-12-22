@@ -10,7 +10,17 @@ from sqlalchemy.dialects.postgresql import distinct_on, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import AuthenticatedUser
-from app.db.models import AuditLog, Profile, Project, ProjectStatus, ResearchQuestion
+from app.db.models import (
+    ACTIVE_RUN_STATUSES,
+    Approval,
+    ApprovalStatus,
+    AuditLog,
+    Profile,
+    Project,
+    ProjectStatus,
+    ResearchQuestion,
+    WorkflowRun,
+)
 
 
 async def ensure_profile(session: AsyncSession, user: AuthenticatedUser) -> Profile:
@@ -82,7 +92,19 @@ async def project_summary(session: AsyncSession, user: AuthenticatedUser) -> dic
     last_activity = await session.scalar(
         select(func.max(AuditLog.occurred_at)).where(AuditLog.owner_id == user.user_id)
     )
+    active_runs = await session.scalar(
+        select(func.count())
+        .select_from(WorkflowRun)
+        .where(WorkflowRun.owner_id == user.user_id, WorkflowRun.status.in_(ACTIVE_RUN_STATUSES))
+    )
+    pending_approvals = await session.scalar(
+        select(func.count())
+        .select_from(Approval)
+        .where(Approval.owner_id == user.user_id, Approval.status == ApprovalStatus.pending)
+    )
     return {
+        "active_runs": int(active_runs or 0),
+        "pending_approvals": int(pending_approvals or 0),
         "total_projects": sum(by_status.values()),
         "by_status": by_status,
         "research_question_versions": int(questions or 0),

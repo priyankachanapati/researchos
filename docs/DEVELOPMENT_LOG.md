@@ -92,3 +92,27 @@ SDK 2.24). Frontend: shadcn `hover-card`, `collapsible`.
 
 **Evaluation:** 77 labelled questions. Production Hit@5 = 0.919, MRR@10 = 0.802. Refusal answers 97%
 of answerable questions and refuses 93% of off-topic ones (τ_refuse = 0.35). See RAG_EVALUATION.md.
+
+## 2026-12-22 — Phase 3 (Orchestration core, Planning agent, human checkpoints)
+
+**Built:** see IMPLEMENTATION_PLAN.md (Phase 3) and AGENT_ARCHITECTURE.md.
+
+**Dependencies added (approved in §19):** `langgraph` 1.3, `langgraph-checkpoint-postgres` 3.3.
+
+**Decisions**
+- **Polling instead of Supabase Realtime for live events (deviation).** Realtime under RLS needs the
+  Clerk ↔ Supabase third-party-auth integration and a browser Supabase client with the anon key. Locally
+  we run plain Postgres (no Realtime server), so it could not be tested. The events endpoint takes an
+  `after_id` cursor, so the browser fetches only new events every 1.5 s while a run is active and stops
+  when it ends. Same RLS guarantees, one fewer moving part. Realtime can be added in Phase 10 if needed.
+- Workflow state holds only ids; every artifact is a versioned row, so plans, decisions and rule traces
+  stay queryable and audited, and checkpoints stay small.
+- Approval decisions are atomic and API-only. A first version let users update `approvals` directly
+  under RLS and enqueued the resume job in a separate transaction; both were removed in review.
+- Planning effort defaults to `high` (intelligence-sensitive step); configurable via `AGENT_EFFORT`.
+
+**Issues found and fixed**
+- `research_plans.author_type` was mapped without enum values, so inserting `'agent'` failed. It now
+  uses a shared `ActorType` enum.
+- A privacy test queried a non-existent attribute; it was fixed to load the run by primary key.
+- Ruff rejected `# fmt: skip` inside expressions (RUF028); the markers were removed and lines reformatted.

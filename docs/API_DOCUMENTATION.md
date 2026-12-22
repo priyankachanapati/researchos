@@ -65,3 +65,24 @@ Unknown body fields are rejected with 422.
 score: `semantic_rank`, `semantic_similarity`, `keyword_rank`, `keyword_score`, `rrf_score`,
 `rerank_logit` and `relevance`. `confidence` carries `{method, kind, score, label, components,
 weights, thresholds, below_refusal_threshold}`. The methodology is in RAG_ARCHITECTURE.md §4.
+
+## Workflows, plans and approvals (Phase 3)
+
+Errors from workflow actions use `{"detail": "..."}` or, when there is structured context,
+`{"detail": {"message": "...", "details": {...}}}`.
+
+| Method | Path | Response / notes |
+|---|---|---|
+| GET | `/v1/system/capabilities` | `{agents_enabled, agent_model, kb_answers_enabled}`; agents are enabled only when `ANTHROPIC_API_KEY` is set |
+| GET | `/v1/rules` | Symbolic rule catalogue: id, version, applies_to, severity, title, description, rationale |
+| POST | `/v1/projects/{id}/runs` | 201 `Run` (status `queued`, random `seed`). 503 agents not configured · 404 · 409 archived project or a run already active · 422 no research question |
+| GET | `/v1/projects/{id}/runs` | Runs, newest first |
+| GET | `/v1/runs/{id}` | `{run, stages[], usage{calls,input_tokens,output_tokens,total_latency_ms,by_model}, pending_approval_id}` |
+| POST | `/v1/runs/{id}/cancel` | Cancels an active run, withdraws pending approvals, fails queued jobs. 409 if already finished |
+| GET | `/v1/runs/{id}/events?after_id=&limit=` | Events with `id > after_id`, ascending (incremental polling; limit ≤ 500) |
+| GET | `/v1/projects/{id}/plans` | Plan versions, newest first |
+| GET | `/v1/plans/{id}` | `{plan, evaluations[] (rule trace with titles), approval}` |
+| GET | `/v1/approvals?status=pending\|decided\|all&limit=` | The caller's approvals with `project_title` |
+| POST | `/v1/approvals/{id}/decision` | Body `{decision: "approve"\|"reject"\|"request_revision", feedback?, edited_plan?}` (extra fields rejected). 422 feedback missing for a revision, `edited_plan` on a non-approve decision, invalid or non-compliant edited plan, or **APPROVAL-001** (`details: {rule, failing_rules}`) · 409 no longer pending |
+
+All of these are owner-scoped and RLS-protected; another user's ids return 404.

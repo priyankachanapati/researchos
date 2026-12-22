@@ -6,26 +6,34 @@ import { cn } from "@/lib/utils";
 type StageState = "done" | "current" | "upcoming";
 
 /**
- * The eight-stage research pipeline for one project. State comes only from
- * `projects.current_stage`, which the workflow engine sets (Phase 3+); until a
- * workflow runs, every stage is honestly shown as not started.
+ * The eight-stage research pipeline for one project. State comes from the workflow
+ * engine: `completedThrough` (last stage finished and approved) and `activeStage`
+ * (stage an active run is working on). Without a run, stages show as not started.
  */
 export function PipelineRail({
   currentStage,
+  completedThrough = null,
+  activeStage = null,
+  waiting = false,
   domain,
   className,
 }: {
-  currentStage: ResearchStage | null;
+  /** @deprecated kept for callers without run data: treated as the active stage */
+  currentStage?: ResearchStage | null;
+  completedThrough?: ResearchStage | null;
+  activeStage?: ResearchStage | null;
+  waiting?: boolean;
   domain: "ai_ml" | "general";
   className?: string;
 }) {
-  const current = stageIndex(currentStage);
+  const done = stageIndex(completedThrough);
+  const current = activeStage !== null || completedThrough !== null ? stageIndex(activeStage) : stageIndex(currentStage ?? null);
   const skipped = new Set<ResearchStage>(domain === "general" ? ["experiment_design", "coding", "results"] : []);
 
   return (
     <ol className={cn("space-y-1", className)} aria-label="Research pipeline">
       {STAGES.map((stage, i) => {
-        const state: StageState = i < current ? "done" : i === current ? "current" : "upcoming";
+        const state: StageState = i <= done || i < current ? "done" : i === current ? "current" : "upcoming";
         const isSkipped = skipped.has(stage.id);
         return (
           <li key={stage.id}>
@@ -57,7 +65,9 @@ export function PipelineRail({
                       : state === "done"
                         ? "Complete"
                         : state === "current"
-                          ? "In progress"
+                          ? waiting
+                            ? "Waiting for your approval"
+                            : "In progress"
                           : "Not started"}
                   </span>
                 </div>

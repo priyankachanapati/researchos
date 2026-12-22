@@ -29,9 +29,11 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `KB_CACHE_DIR` | no | Sparse documentation checkouts (default `.kb-cache/repos`) |
 | `MODEL_CACHE_DIR` | no | fastembed ONNX models (default `.kb-cache/models`) |
 | `KB_RERANK_MODEL` | no | Cross-encoder (default `Xenova/ms-marco-MiniLM-L-6-v2`) |
-| `ANTHROPIC_API_KEY` | for KB answers | Claude API key. Without it, `/v1/kb/ask` returns evidence only (`retrieval_only`). |
+| `ANTHROPIC_API_KEY` | for KB answers and agents | Claude API key. Without it, `/v1/kb/ask` returns evidence only (`retrieval_only`) and starting a research run returns 503 (the UI explains why). |
 | `KB_ANSWER_MODEL` | no | Default `claude-opus-5-5` |
 | `KB_ANSWER_EFFORT` | no | `low` \| `medium` (default) \| `high` |
+| `AGENT_MODEL` | no | Research agents' model, default `claude-opus-5-5` |
+| `AGENT_EFFORT` | no | `low` \| `medium` \| `high` (default) \| `xhigh` |
 | `CLERK_WEBHOOK_SIGNING_SECRET` | for user sync | Svix secret (`whsec_…`) of the Clerk webhook endpoint; the endpoint returns 503 when unset |
 
 ## Tests
@@ -41,4 +43,6 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `TEST_DATABASE_URL` | Admin URL of a disposable Postgres (printed by `backend/scripts/test-db.sh`) |
 
 Later phases will add `E2B_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY` and
-`SUPABASE_URL`/`SUPABASE_ANON_KEY` (browser Realtime). They will be documented here when introduced.
+possibly `SUPABASE_URL`/`SUPABASE_ANON_KEY` if browser Realtime is adopted. They will be documented here when introduced.
+
+The worker (`python -m app.worker`) reads the same `backend/.env` as the API.

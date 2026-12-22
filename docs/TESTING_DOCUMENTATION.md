@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 2): 82 backend + 38 frontend tests, all passing
+## Current suites (through Phase 3): 115 backend + 50 frontend tests, all passing
 
 | Suite | What it proves |
 |---|---|
@@ -36,16 +36,19 @@ issues.
 | `rag/test_parsing_chunking.py` | Markdown/MyST/MDX/reST/notebook/sphinx-gallery parsing, JS blocks dropped, AgentPrompt callouts dropped, HTML embeds removed, FastAPI includes resolved, code fences never split, size limits, tiny-section merge, glob and URL mapping, source registry validity. |
 | `rag/test_confidence_generation.py` | Confidence formulas, refusal threshold, calibration loading, citation verification (whitespace-normalised, out-of-range, fabricated), grounding metrics. Claude response handling with a mocked SDK: request shape (citation-enabled documents, fallbacks, system prompt), verified and fabricated citations, INSUFFICIENT_EVIDENCE, model refusal, API errors. |
 | `rag/test_kb_api.py` | Real pipeline and SQL with deterministic fake models: incremental re-ingestion and deletions, hybrid search with scores and source filter, answered/refused/retrieval-only paths (refusal makes **no** generation call), private history, status, validation, users cannot write the corpus. |
+| `orchestration/test_workflow.py` | Real LangGraph graph, Postgres checkpointer, job queue and rules with a scripted fake LLM: full plan → approve flow, rule-repair loop, revision with feedback, rejection, non-compliant plan blocked by APPROVAL-001, edit-then-approve, transient error retried, permanent error fails the run, **crash recovery** (lease expires mid-run, another worker resumes from the checkpoint), resume by a fresh runner, start guards, cancellation, cross-user privacy. |
+| `orchestration/test_rules.py` | Every plan rule on passing and failing inputs, catalogue loading, rule versions and explanations, APPROVAL-001. |
+| `orchestration/test_workflow_api.py` | HTTP flow with incremental event cursor, run detail and usage, approvals inbox and history, decision validation, APPROVAL-001 over HTTP, cancel, isolation (404 for other users), agents disabled without a key. |
 | `test_schema_alignment.py` | ORM models match migrations; every public table has RLS enabled. |
 | `frontend/src/lib/__tests__/validation-format.test.ts` | zod limits equal the API's, trimming, relative time, audit descriptions derived only from diffs, list query strings. |
 | `frontend/src/components/research/__tests__/display.test.tsx` | Status badge, pipeline rail (not started / current / literature-only), activity timeline, stat cards show API counts verbatim. |
 | `frontend/src/components/research/__tests__/interactions.test.tsx` | New-project form blocks invalid input and submits trimmed values. Archive and restore call the API; delete requires explicit confirmation and can be cancelled. |
 | `frontend/src/components/knowledge/__tests__/knowledge.test.tsx` | Markdown block parsing, no raw HTML rendered, citation chips (verified/unverified), uncited text flagged, chip → passage navigation, citations on code blocks, confidence meter shows every component. |
+| `frontend/src/components/workflow/__tests__/workflow.test.tsx` | Approval panel (approve, feedback required for revision, APPROVAL-001 disables approve, decided state), rule trace ordering and summary, run control (disabled without a key with the reason, start, waiting link, cancel), start guards, event timeline, plan document, pipeline rail waiting/complete states. |
 | `frontend/src/lib/__tests__/api.test.ts` | Bearer token attached, no call without a session, FastAPI error and validation messages surfaced, network failure and 204 handled. |
 
 ## Planned (per phase)
-Workflow, HITL and fault-injection tests from Phase 3, sandbox escape tests from
-Phase 6, and Playwright E2E with Clerk testing tokens in Phase 10.
+Sandbox escape tests from Phase 6, and Playwright E2E with Clerk testing tokens in Phase 10.
 
 ## Retrieval evaluation (offline, real models)
 `uv run python -m app.rag.cli eval [--write-calibration]` runs the labelled set

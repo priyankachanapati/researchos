@@ -1,0 +1,98 @@
+# Symbolic rules for research plans (neuro-symbolic layer, approved architecture §13).
+#
+# Each rule is declarative metadata + the name of a small, pure check function in
+# app/symbolic/checks.py. Severity:
+#   error   — blocks approval (APPROVAL-001) and triggers an automatic repair round
+#   warning — shown to the researcher, does not block
+# Bump `version` whenever a rule's meaning changes; evaluations store the version used.
+
+[[rule]]
+id = "PLAN-001"
+version = 1
+applies_to = "research_plan"
+severity = "error"
+title = "Every objective is served by the pipeline"
+description = "Each objective must be referenced by at least one pipeline stage."
+rationale = "An objective no stage works towards cannot be achieved; it signals a plan/objective mismatch."
+check = "objectives_covered_by_stages"
+
+[[rule]]
+id = "PLAN-002"
+version = 1
+applies_to = "research_plan"
+severity = "error"
+title = "References point to real objectives"
+description = "Stages and sub-questions may only reference objective ids that exist; objective ids are unique."
+rationale = "Dangling references make the plan's traceability (G1) meaningless."
+check = "objective_references_valid"
+
+[[rule]]
+id = "PLAN-003"
+version = 1
+applies_to = "research_plan"
+severity = "error"
+title = "Pipeline stages match the research type"
+description = "The plan lists exactly the required stages for the project's research type, in pipeline order."
+rationale = "AI/ML projects need experiment, coding and results stages; literature-only projects must not plan code execution."
+check = "stages_match_research_type"
+
+[[rule]]
+id = "PLAN-004"
+version = 1
+applies_to = "research_plan"
+severity = "error"
+title = "Usable literature search queries"
+description = "Between 3 and 8 distinct search queries, each 3–200 characters."
+rationale = "The Literature Analysis agent searches with these; too few narrows coverage, too many wastes budget (energy-aware)."
+check = "search_queries_valid"
+
+[[rule]]
+id = "PLAN-005"
+version = 1
+applies_to = "research_plan"
+severity = "error"
+title = "Measurable objectives"
+description = "2–6 objectives, each with at least one success criterion, and at least one sub-question."
+rationale = "Success criteria let the controller and the researcher judge progress objectively."
+check = "objectives_measurable"
+
+[[rule]]
+id = "PLAN-006"
+version = 1
+applies_to = "research_plan"
+severity = "warning"
+title = "Restated question stays on topic"
+description = "The restated research question keeps at least half of the key terms of the researcher's question."
+rationale = "Guards against the plan silently drifting to a different question."
+check = "question_preserved"
+params = { min_overlap = 0.5 }
+
+[[rule]]
+id = "PLAN-007"
+version = 1
+applies_to = "research_plan"
+severity = "warning"
+title = "Resources fit the research type"
+description = "AI/ML plans name at least one dataset and one library; literature-only plans name a literature source and no compute."
+rationale = "Experiment design (Phase 6) needs concrete datasets and libraries; literature-only work must not require compute."
+check = "resources_fit_research_type"
+
+[[rule]]
+id = "PLAN-008"
+version = 1
+applies_to = "research_plan"
+severity = "warning"
+title = "Risks and outcomes are stated"
+description = "At least one expected outcome and one risk with a mitigation."
+rationale = "Stating risks up front supports the adaptive controller's later re-planning decisions."
+check = "risks_and_outcomes_present"
+
+[[rule]]
+id = "APPROVAL-001"
+version = 1
+applies_to = "approval_decision"
+severity = "error"
+title = "Only rule-compliant plans can be approved"
+description = "A plan with failing error-severity rules can be revised or rejected, but not approved."
+rationale = "Human approval should never be the only safeguard against a structurally invalid plan."
+check = "approval_target_compliant"

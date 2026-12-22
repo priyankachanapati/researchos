@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookMarked, FolderKanban, LayoutDashboard, Plus, Settings } from "lucide-react";
+import { BookMarked, FolderKanban, LayoutDashboard, Plus, Settings, Stamp } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +30,7 @@ const NAV = [
     icon: FolderKanban,
     match: (p: string) => p.startsWith("/projects") && p !== "/projects/new",
   },
+  { href: "/approvals", label: "Approvals", icon: Stamp, match: (p: string) => p.startsWith("/approvals") },
   { href: "/knowledge", label: "Knowledge base", icon: BookMarked, match: (p: string) => p.startsWith("/knowledge") },
 ] as const;
 
@@ -42,6 +43,7 @@ export function AppSidebar() {
     if (isMobile) setOpenMobile(false);
   };
   const total = summary.data?.total_projects;
+  const pending = summary.data?.pending_approvals;
 
   return (
     <Sidebar collapsible="icon" variant="inset">
@@ -71,6 +73,11 @@ export function AppSidebar() {
                   </SidebarMenuButton>
                   {item.href === "/projects" && total !== undefined && (
                     <SidebarMenuBadge className="tabular">{total}</SidebarMenuBadge>
+                  )}
+                  {item.href === "/approvals" && pending !== undefined && pending > 0 && (
+                    <SidebarMenuBadge className="tabular text-warning" aria-label={`${pending} pending`}>
+                      {pending}
+                    </SidebarMenuBadge>
                   )}
                 </SidebarMenuItem>
               ))}

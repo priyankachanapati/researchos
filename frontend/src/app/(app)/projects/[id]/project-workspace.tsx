@@ -1,107 +1,61 @@
 "use client";
 
-import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Check, Copy, FileQuestion, Info } from "lucide-react";
+import { Check, Copy, Info } from "lucide-react";
 import { ActivityList } from "@/components/research/activity-list";
-import { EditProjectDialog } from "@/components/research/edit-project-dialog";
 import { PipelineRail } from "@/components/research/pipeline-rail";
-import { ProjectActions } from "@/components/research/project-actions";
 import { ResearchQuestionCard } from "@/components/research/research-question-card";
-import { EmptyState, ErrorState } from "@/components/research/states";
-import { StatusBadge } from "@/components/research/status-badge";
+import { ErrorState } from "@/components/research/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, type Project } from "@/lib/api";
+import { ProjectFrame } from "@/components/workflow/project-frame";
+import { RunControl } from "@/components/workflow/run-control";
+import { isActiveRun, type Project, type Run } from "@/lib/api";
 import { absoluteTime, relativeTime } from "@/lib/format";
-import { useProject, useProjectAudit } from "@/lib/queries";
+import { useProjectAudit } from "@/lib/queries";
 import { DOMAIN_META } from "@/lib/research";
 
 export function ProjectWorkspace() {
-  const { id } = useParams<{ id: string }>();
-  const project = useProject(id);
-
-  if (project.isError) {
-    const notFound = project.error instanceof ApiError && (project.error.status === 404 || project.error.status === 422);
-    return (
-      <div className="mx-auto max-w-6xl">
-        {notFound ? (
-          <EmptyState
-            icon={<FileQuestion />}
-            title="Project not found"
-            description="It may have been deleted, or it belongs to another account."
-            action={
-              <Button asChild variant="outline">
-                <Link href="/projects">Back to projects</Link>
-              </Button>
-            }
-            className="py-20"
-          />
-        ) : (
-          <ErrorState error={project.error} onRetry={() => void project.refetch()} title="Couldn’t load this project" />
-        )}
-      </div>
-    );
-  }
-
-  if (project.isPending) return <WorkspaceSkeleton />;
-  return <Workspace project={project.data} />;
+  return <ProjectFrame>{(d) => <Workspace project={d.project} runs={d.runs} runsLoading={d.runsLoading} />}</ProjectFrame>;
 }
 
-function Workspace({ project }: { project: Project }) {
+function Workspace({ project, runs, runsLoading }: { project: Project; runs: Run[] | undefined; runsLoading: boolean }) {
+  const latest = runs?.[0];
+  const active = isActiveRun(latest);
+  // Last approved stage across all runs (a cancelled re-run keeps earlier approved work).
+  const completedThrough = runs?.find((r) => r.completed_through)?.completed_through ?? null;
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <Button asChild variant="ghost" size="sm" className="-ml-2 mb-3 text-muted-foreground">
-          <Link href="/projects">
-            <ArrowLeft /> Projects
-          </Link>
-        </Button>
-        <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-          <div className="min-w-0 space-y-2">
-            <div className="flex items-center gap-2">
-              <StatusBadge status={project.status} />
-              <span className="text-xs text-muted-foreground">{DOMAIN_META[project.domain].label}</span>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-balance md:text-3xl">{project.title}</h1>
-            {project.description && (
-              <p className="max-w-3xl text-sm whitespace-pre-line text-muted-foreground">{project.description}</p>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="space-y-6">
+        <RunControl project={project} runs={runs} loading={runsLoading} />
+        <ResearchQuestionCard project={project} />
+        <Card>
+          <CardHeader>
+            <CardTitle>Research pipeline</CardTitle>
+            <CardDescription>Eight specialised agents, with human checkpoints marked.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {!runsLoading && !latest && (
+              <div className="flex gap-2.5 rounded-lg border border-dashed bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+                <Info className="mt-px size-3.5 shrink-0 text-primary" />
+                No workflow has run for this project yet. Start research above and stage progress updates here
+                live. Phase 3 runs the Planning stage; later stages arrive in Phases 4–6.
+              </div>
             )}
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <EditProjectDialog project={project} />
-            <ProjectActions project={project} redirectAfterDelete="/projects" />
-          </div>
-        </div>
+            <PipelineRail
+              completedThrough={completedThrough}
+              activeStage={active ? (latest?.current_stage ?? null) : null}
+              waiting={latest?.status === "waiting_approval"}
+              domain={project.domain}
+            />
+          </CardContent>
+        </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-6">
-          <ResearchQuestionCard project={project} />
-          <Card>
-            <CardHeader>
-              <CardTitle>Research pipeline</CardTitle>
-              <CardDescription>Eight specialised agents, with human checkpoints marked.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {project.current_stage === null && (
-                <div className="flex gap-2.5 rounded-lg border border-dashed bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                  <Info className="mt-px size-3.5 shrink-0 text-primary" />
-                  No workflow has run for this project. Running agents arrives with the orchestration engine in
-                  Phase 3; stage progress will then update here live.
-                </div>
-              )}
-              <PipelineRail currentStage={project.current_stage} domain={project.domain} />
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <DetailsCard project={project} />
-          <ProjectActivity projectId={project.id} />
-        </div>
+      <div className="space-y-6">
+        <DetailsCard project={project} />
+        <ProjectActivity projectId={project.id} />
       </div>
     </div>
   );
@@ -172,24 +126,5 @@ function ProjectActivity({ projectId }: { projectId: string }) {
         )}
       </CardContent>
     </Card>
-  );
-}
-
-function WorkspaceSkeleton() {
-  return (
-    <div className="mx-auto max-w-6xl space-y-6" aria-busy="true" aria-label="Loading project">
-      <Skeleton className="h-6 w-24" />
-      <Skeleton className="h-9 w-2/3" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-6">
-          <Skeleton className="h-44 rounded-xl" />
-          <Skeleton className="h-96 rounded-xl" />
-        </div>
-        <div className="space-y-6">
-          <Skeleton className="h-48 rounded-xl" />
-          <Skeleton className="h-64 rounded-xl" />
-        </div>
-      </div>
-    </div>
   );
 }
