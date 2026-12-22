@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import {
   api,
+  kbApi,
   type Project,
   type ProjectCreateInput,
   type ProjectListParams,
@@ -156,5 +157,39 @@ export function useReviseQuestion(id: string) {
   return useMutation({
     mutationFn: (text: string) => api.reviseQuestion(getToken, id, text),
     onSuccess: () => invalidate(id),
+  });
+}
+
+// ----------------------------------------------------------------------------- knowledge base
+
+export function useKBStatus() {
+  const { getToken, ready } = useToken();
+  return useQuery({ queryKey: ["kb", "status"], queryFn: () => kbApi.status(getToken), enabled: ready });
+}
+
+export function useKBHistory() {
+  const { getToken, ready } = useToken();
+  return useQuery({ queryKey: ["kb", "history"], queryFn: () => kbApi.history(getToken), enabled: ready });
+}
+
+export function useKBHistoryItem(id: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["kb", "history", id],
+    queryFn: () => kbApi.historyItem(getToken, id as string),
+    enabled: ready && Boolean(id),
+    staleTime: Infinity, // stored answers never change
+  });
+}
+
+export function useKBAsk() {
+  const { getToken } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ query, sources }: { query: string; sources?: string[] }) => kbApi.ask(getToken, query, sources),
+    onSuccess: (answer) => {
+      qc.setQueryData(["kb", "history", answer.id], answer);
+      void qc.invalidateQueries({ queryKey: ["kb", "history"], exact: true });
+    },
   });
 }

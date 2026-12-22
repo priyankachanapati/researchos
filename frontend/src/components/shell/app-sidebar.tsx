@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FolderKanban, LayoutDashboard, Plus, Settings } from "lucide-react";
+import { BookMarked, FolderKanban, LayoutDashboard, Plus, Settings } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +30,7 @@ const NAV = [
     icon: FolderKanban,
     match: (p: string) => p.startsWith("/projects") && p !== "/projects/new",
   },
+  { href: "/knowledge", label: "Knowledge base", icon: BookMarked, match: (p: string) => p.startsWith("/knowledge") },
 ] as const;
 
 export function AppSidebar() {

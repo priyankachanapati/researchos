@@ -10,3 +10,4 @@ __pycache__/
 .ruff_cache/
 supabase/.temp/
 .clerk/
+backend/.kb-cache/

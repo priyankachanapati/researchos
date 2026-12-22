@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -8,12 +9,22 @@ from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import dashboard, me, projects, webhooks
+from app.api.v1 import dashboard, kb, me, projects, webhooks
 from app.core.auth import ClerkJWTVerifier, build_jwks_client
 from app.core.config import Settings, get_settings
 from app.db.session import Database, create_engine
+from app.rag.service import KnowledgeService
 
 logger = logging.getLogger("researchos")
+
+
+def _log_warmup(task: "asyncio.Task[object]") -> None:
+    if task.cancelled():
+        return
+    if task.exception() is not None:
+        logger.error("knowledge-base model warm-up failed", exc_info=task.exception())
+    else:
+        logger.info("knowledge-base models loaded")
 
 
 def create_app(
@@ -21,6 +32,7 @@ def create_app(
     *,
     verifier: ClerkJWTVerifier | None = None,
     database: Database | None = None,
+    knowledge: KnowledgeService | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -34,9 +46,18 @@ def create_app(
             authorized_parties=settings.clerk_authorized_parties,
             leeway_seconds=settings.jwt_leeway_seconds,
         )
+        app.state.kb = knowledge or KnowledgeService(settings=settings)
+        warmup: asyncio.Task[object] | None = None
+        if knowledge is None and settings.environment != "test":
+            # Load the embedding/reranking models in the background so the first user
+            # question does not pay the model load (or first-time download) cost.
+            warmup = asyncio.create_task(app.state.kb.models())
+            warmup.add_done_callback(_log_warmup)
         try:
             yield
         finally:
+            if warmup is not None and not warmup.done():
+                warmup.cancel()
             if owns_db:
                 await app.state.db.dispose()
 
@@ -86,5 +107,6 @@ def create_app(
     v1.include_router(projects.router)
     v1.include_router(dashboard.router)
     v1.include_router(webhooks.router)
+    v1.include_router(kb.router)
     app.include_router(v1)
     return app

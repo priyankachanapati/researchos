@@ -1,0 +1,171 @@
+# Curated sources for the Software AI/ML knowledge base (primary RAG, Corpus A).
+#
+# Every source is ingested from its OFFICIAL documentation repository at a pinned
+# version (tag), or at a recorded commit for repos without release tags. Only the
+# listed prose/tutorial sections are included: they are the parts that explain how
+# to use the libraries (API signature pages are mostly auto-generated and thin).
+#
+#   root          directory inside the repo the include globs are relative to
+#   include       glob patterns (relative to root); "**" matches nested dirs
+#   exclude       glob patterns to drop after include
+#   url_base      public URL prefix; the page URL is url_base + path-without-extension + url_ext
+#   url_ext       ".html", "" or "/"; "keep" keeps the file extension (GitHub-hosted docs)
+#   extra_paths   additional repo paths to fetch (e.g. code files referenced by includes)
+#
+# Licences were checked against each repository's LICENSE file (2026-12-22).
+
+[[source]]
+slug = "python"
+name = "Python documentation"
+framework = "Python"
+repo = "https://github.com/python/cpython"
+ref = "v3.12.16"
+version_label = "3.12"
+license = "PSF-2.0"
+homepage = "https://docs.python.org/3.12/"
+root = "Doc"
+include = [
+  "tutorial/*.rst",
+  "library/functions.rst", "library/stdtypes.rst", "library/typing.rst", "library/dataclasses.rst",
+  "library/json.rst", "library/pathlib.rst", "library/random.rst", "library/logging.rst",
+  "library/argparse.rst", "library/collections.rst", "library/itertools.rst", "library/functools.rst",
+]
+exclude = ["tutorial/index.rst"]
+url_base = "https://docs.python.org/3.12/"
+url_ext = ".html"
+
+[[source]]
+slug = "pytorch"
+name = "PyTorch documentation"
+framework = "PyTorch"
+repo = "https://github.com/pytorch/pytorch"
+ref = "v2.16.0"
+version_label = "2.16"
+license = "BSD-3-Clause"
+homepage = "https://docs.pytorch.org/docs/2.16/"
+root = "docs/source"
+include = ["notes/*.md", "*.md"]
+exclude = ["index.md", "*_index.md"]
+url_base = "https://docs.pytorch.org/docs/2.16/"
+url_ext = ".html"
+
+[[source]]
+slug = "pytorch-tutorials"
+name = "PyTorch tutorials"
+framework = "PyTorch"
+repo = "https://github.com/pytorch/tutorials"
+ref = "main"
+version_label = "main"
+license = "BSD-3-Clause"
+homepage = "https://docs.pytorch.org/tutorials/"
+root = "beginner_source"
+include = ["basics/*.py", "*.py", "*.rst"]
+exclude = ["template_tutorial.py"]
+url_base = "https://docs.pytorch.org/tutorials/beginner/"
+url_ext = ".html"
+
+[[source]]
+slug = "scikit-learn"
+name = "scikit-learn user guide"
+framework = "scikit-learn"
+repo = "https://github.com/scikit-learn/scikit-learn"
+ref = "1.10.0"
+version_label = "1.10"
+license = "BSD-3-Clause"
+homepage = "https://scikit-learn.org/1.10/"
+root = "doc"
+include = ["modules/*.rst", "common_pitfalls.rst", "getting_started.rst"]
+exclude = ["modules/classes.rst"]
+url_base = "https://scikit-learn.org/1.10/"
+url_ext = ".html"
+
+[[source]]
+slug = "transformers"
+name = "Hugging Face Transformers documentation"
+framework = "Hugging Face"
+repo = "https://github.com/huggingface/transformers"
+ref = "v5.27.1"
+version_label = "5.27"
+license = "Apache-2.0"
+homepage = "https://huggingface.co/docs/transformers/v5.27.1/en/index"
+root = "docs/source/en"
+include = ["*.md", "main_classes/*.md", "tasks/*.md"]
+exclude = ["index.md"]
+url_base = "https://huggingface.co/docs/transformers/v5.27.1/en/"
+url_ext = ""
+
+[[source]]
+slug = "tensorflow"
+name = "TensorFlow guide"
+framework = "TensorFlow"
+repo = "https://github.com/tensorflow/docs"
+ref = "master"
+version_label = "master"
+license = "Apache-2.0"
+homepage = "https://www.tensorflow.org/guide"
+root = "site/en/guide"
+include = ["*.ipynb", "*.md", "keras/*.ipynb", "keras/*.md"]
+exclude = []
+url_base = "https://www.tensorflow.org/guide/"
+url_ext = ""
+
+[[source]]
+slug = "langchain"
+name = "LangChain & LangGraph documentation (Python)"
+framework = "LangChain"
+repo = "https://github.com/langchain-ai/docs"
+ref = "main"
+version_label = "main"
+license = "MIT"
+homepage = "https://docs.langchain.com/oss/python/"
+root = "src/oss"
+include = ["langchain/*.mdx", "langgraph/*.mdx"]
+exclude = ["*/changelog-*.mdx", "*/academy.mdx", "*/get-help.mdx", "*/case-studies.mdx"]
+url_base = "https://docs.langchain.com/oss/python/"
+url_ext = ""
+
+[[source]]
+slug = "fastapi"
+name = "FastAPI documentation"
+framework = "FastAPI"
+repo = "https://github.com/fastapi/fastapi"
+ref = "0.168.4"
+version_label = "0.168"
+license = "MIT"
+homepage = "https://fastapi.tiangolo.com/"
+root = "docs/en/docs"
+include = ["tutorial/**/*.md", "advanced/**/*.md", "deployment/*.md", "async.md"]
+exclude = []
+url_base = "https://fastapi.tiangolo.com/"
+url_ext = "/"
+extra_paths = ["docs_src/**"]
+
+[[source]]
+slug = "sentence-transformers"
+name = "Sentence Transformers documentation"
+framework = "Embeddings"
+repo = "https://github.com/UKPLab/sentence-transformers"
+ref = "v6.3.0"
+version_label = "6.3"
+license = "Apache-2.0"
+homepage = "https://sbert.net/"
+root = "docs"
+include = ["**/*.md", "**/*.rst"]
+exclude = ["**/changelog*", "package_reference/**"]
+url_base = "https://sbert.net/docs/"
+url_ext = ".html"
+
+[[source]]
+slug = "pgvector"
+name = "pgvector README"
+framework = "Vector databases"
+repo = "https://github.com/pgvector/pgvector"
+ref = "v0.8.7"
+version_label = "0.8.7"
+license = "PostgreSQL"
+homepage = "https://github.com/pgvector/pgvector"
+root = ""
+include = ["README.md"]
+exclude = []
+url_base = "https://github.com/pgvector/pgvector/blob/v0.8.7/"
+url_ext = "keep"

@@ -7,7 +7,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 |---|---|---|
 | 0. Foundations | Monorepo, git, docs, core migrations + RLS, Clerk in Next.js, FastAPI Clerk JWT verification, CI, authz tests | ✅ 2026-12-22 |
 | 1. Design system & shell | shadcn/ui theme, landing, app shell, dashboard, project creation/list/detail UI, component tests | ✅ 2026-12-22 (browser-verified) |
-| 2. Software KB RAG | Ingestion, chunking, embeddings (pgvector), hybrid search, reranker, confidence + refusal, "Ask the KB" | ⏳ |
+| 2. Software KB RAG | Ingestion, chunking, embeddings (pgvector), hybrid search, reranker, confidence + refusal, "Ask the KB" | ✅ 2026-12-22 (answer generation awaits an API key) |
 | 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events + Realtime, approvals, rule engine, LLM metering, Planning agent | ⏳ |
 | 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ⏳ |
 | 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ⏳ |

@@ -1,6 +1,7 @@
 """Application settings, loaded from environment variables (see docs/ENVIRONMENT_VARIABLES.md)."""
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
@@ -33,6 +34,16 @@ class Settings(BaseSettings):
     clerk_webhook_signing_secret: SecretStr | None = None
 
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    # Knowledge base (Phase 2)
+    kb_cache_dir: Path = Path(".kb-cache/repos")  # sparse documentation checkouts
+    model_cache_dir: Path = Path(".kb-cache/models")  # fastembed ONNX models
+    kb_rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"  # cross-encoder (see RAG_EVALUATION.md)
+    # Grounded answer generation (Claude). Without a key, /v1/kb/ask returns the retrieved
+    # evidence and confidence only ("retrieval_only"), never an ungrounded answer.
+    anthropic_api_key: SecretStr | None = None
+    kb_answer_model: str = "claude-opus-5-5"
+    kb_answer_effort: Literal["low", "medium", "high"] = "medium"
 
     _split_parties = field_validator("clerk_authorized_parties", mode="before")(_split_csv)
     _split_origins = field_validator("cors_origins", mode="before")(_split_csv)

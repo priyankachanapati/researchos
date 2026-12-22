@@ -7,9 +7,12 @@ Eight specialised agents (planning, literature analysis, synthesis, gap identifi
 design, coding, results analysis, report generation) coordinated by an Adaptive Research Controller,
 with evidence-grounded RAG, neuro-symbolic validation, energy awareness and human-in-the-loop approvals.
 
-> **Current status: Phase 1 (Design system & app shell) complete.** Authentication, RLS-protected
+> **Current status: Phases 0–2 complete** (foundations, design system, software AI/ML knowledge base with
+> evaluated hybrid retrieval: [RAG_EVALUATION](docs/RAG_EVALUATION.md)). Authentication, RLS-protected
 > data, the landing page, dashboard, project library, research workspace and settings are implemented
-> and tested (unit, component and API tests) and verified in the browser with a real sign-in. **No agents, RAG or experiment execution are implemented yet** (Phases 2–9).
+> and tested (unit, component and API tests) and verified in the browser with a real sign-in, as is the
+> knowledge base (retrieval, confidence, refusal). Grounded answer generation is implemented but needs
+> `ANTHROPIC_API_KEY`. **No agents or experiment execution yet** (Phases 3–9).
 > See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 ## Repository layout
@@ -65,5 +68,6 @@ cd frontend && npm test
 | [TESTING_DOCUMENTATION](docs/TESTING_DOCUMENTATION.md) | Test strategy and how to run tests |
 | [DEPLOYMENT_GUIDE](docs/DEPLOYMENT_GUIDE.md) | Clerk, Supabase, Vercel, backend hosting |
 | [ENVIRONMENT_VARIABLES](docs/ENVIRONMENT_VARIABLES.md) | Every variable, where it lives |
+| [RAG_EVALUATION](docs/RAG_EVALUATION.md) | Retrieval evaluation, ablations, calibration |
 | [DESIGN_SYSTEM](docs/DESIGN_SYSTEM.md) | Tokens, typography, components, motion rules |
 | [DEVELOPMENT_LOG](docs/DEVELOPMENT_LOG.md) | Chronological change log |

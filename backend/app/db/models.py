@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import BigInteger, DateTime, FetchedValue, ForeignKey, Integer, Text, func
-from sqlalchemy.dialects.postgresql import ENUM, JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, ENUM, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -113,3 +113,45 @@ class AuditLog(Base):
     project_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     owner_id: Mapped[str | None] = mapped_column(Text)
     diff: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+
+
+class KBSource(Base):
+    """Read-only from the API; written by the ingestion pipeline (service_role)."""
+
+    __tablename__ = "kb_sources"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    slug: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    framework: Mapped[str] = mapped_column(Text)
+    repo_url: Mapped[str] = mapped_column(Text)
+    ref: Mapped[str] = mapped_column(Text)
+    commit_sha: Mapped[str | None] = mapped_column(Text)
+    version_label: Mapped[str] = mapped_column(Text)
+    license: Mapped[str] = mapped_column(Text)
+    homepage_url: Mapped[str] = mapped_column(Text)
+    document_count: Mapped[int] = mapped_column(Integer)
+    chunk_count: Mapped[int] = mapped_column(Integer)
+    last_ingested_at: Mapped[datetime | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class RagQuery(Base):
+    __tablename__ = "rag_queries"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=func.gen_random_uuid()
+    )
+    owner_id: Mapped[str] = mapped_column(Text, server_default=func.app.requesting_user_id())
+    query: Mapped[str] = mapped_column(Text)
+    source_filter: Mapped[list[str] | None] = mapped_column(ARRAY(Text))
+    status: Mapped[str] = mapped_column(Text)
+    refusal_reason: Mapped[str | None] = mapped_column(Text)
+    answer: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    confidence: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    passages: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    model: Mapped[str | None] = mapped_column(Text)
+    usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

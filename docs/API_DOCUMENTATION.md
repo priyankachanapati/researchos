@@ -45,3 +45,23 @@ Unknown body fields are rejected with 422.
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | POST | `/v1/webhooks/clerk` | Svix signature (`svix-id`, `svix-timestamp`, `svix-signature`) | `user.created`/`user.updated` upsert the profile; `user.deleted` deletes the profile and cascades to the user's projects. 400 on a bad signature or a timestamp more than 5 min off; 503 if `CLERK_WEBHOOK_SIGNING_SECRET` is unset; other event types are acknowledged with 204. |
+
+## Knowledge base (software AI/ML RAG)
+| Method | Path | Body / query | Response |
+|---|---|---|---|
+| GET | `/v1/kb/status` | | `{sources: KBSource[], total_chunks, generation_enabled, answer_model, thresholds}` |
+| POST | `/v1/kb/search` | `{query (3–1000), sources?: slug[], top_k? (1–20, default 8)}` | `{query, passages: Passage[], confidence, candidates_considered, timings_ms}` (no LLM call) |
+| POST | `/v1/kb/ask` | `{query, sources?}` | 201 `AskResponse`, stored in the caller's history |
+| GET | `/v1/kb/history?limit=1–100` | | `[{id, query, status, confidence_score, confidence_label, created_at}]` |
+| GET | `/v1/kb/history/{id}` | | `AskResponse` (404 for other users' questions) |
+
+`AskResponse.status`:
+- `answered`: grounded answer in `answer.segments[]`, each `{text, citations: [{passage_rank, cited_text, start_char, end_char, verified}]}`
+- `refused`: below the relevance threshold, or the model reported insufficient evidence; see `refusal_reason`
+- `retrieval_only`: generation not configured; evidence only
+- `error`: the answer model failed; evidence is still returned
+
+`Passage` carries the content, heading path, source/version/licence, document URL and every
+score: `semantic_rank`, `semantic_similarity`, `keyword_rank`, `keyword_score`, `rrf_score`,
+`rerank_logit` and `relevance`. `confidence` carries `{method, kind, score, label, components,
+weights, thresholds, below_refusal_threshold}`. The methodology is in RAG_ARCHITECTURE.md §4.

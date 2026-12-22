@@ -1,0 +1,7 @@
+{
+  "refuse_below": 0.35,
+  "support": 0.93,
+  "high": 0.75,
+  "medium": 0.5,
+  "note": "calibrated on 77 labelled questions (2026-12-22T12:26:05+00:00); refusal Youden J=0.9011, support Youden J=0.2207"
+}

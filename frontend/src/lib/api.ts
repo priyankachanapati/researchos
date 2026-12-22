@@ -199,3 +199,112 @@ export const api = {
   projectAudit: (t: TokenGetter, id: string, limit = 50) =>
     apiFetch<AuditEntry[]>(`/v1/projects/${encodeURIComponent(id)}/audit?limit=${limit}`, t),
 };
+
+// ----------------------------------------------------------------------------- knowledge base
+
+export interface KBSource {
+  slug: string;
+  name: string;
+  framework: string;
+  repo_url: string;
+  ref: string;
+  commit_sha: string | null;
+  version_label: string;
+  license: string;
+  homepage_url: string;
+  document_count: number;
+  chunk_count: number;
+  last_ingested_at: string | null;
+}
+
+export interface KBStatus {
+  sources: KBSource[];
+  total_chunks: number;
+  generation_enabled: boolean;
+  answer_model: string | null;
+  thresholds: { refuse_below: number; support: number; high: number; medium: number; calibrated: boolean; calibration_note: string };
+}
+
+export interface KBPassage {
+  rank: number;
+  chunk_id: number;
+  content: string;
+  heading_path: string;
+  has_code: boolean;
+  document_title: string;
+  url: string;
+  path: string;
+  source_slug: string;
+  source_name: string;
+  framework: string;
+  version: string;
+  license: string;
+  semantic_rank: number | null;
+  keyword_rank: number | null;
+  semantic_similarity: number | null;
+  keyword_score: number | null;
+  rrf_score: number;
+  rerank_logit: number;
+  relevance: number;
+}
+
+export interface KBConfidence {
+  method: string;
+  kind: "retrieval" | "answer";
+  score: number;
+  label: "high" | "medium" | "low";
+  components: {
+    top_relevance: number;
+    supporting_passages: number;
+    support_term: number;
+    citation_coverage: number | null;
+    verified_citation_ratio: number | null;
+  };
+  weights: Record<string, number>;
+  thresholds: KBStatus["thresholds"];
+  below_refusal_threshold: boolean;
+}
+
+export interface KBCitation {
+  passage_rank: number;
+  cited_text: string;
+  start_char: number | null;
+  end_char: number | null;
+  verified: boolean;
+}
+
+export interface KBAnswer {
+  id: string;
+  query: string;
+  source_filter: string[] | null;
+  status: "answered" | "refused" | "retrieval_only" | "error";
+  refusal_reason: string | null;
+  answer: { segments: { text: string; citations: KBCitation[] }[] } | null;
+  confidence: KBConfidence;
+  passages: KBPassage[];
+  model: string | null;
+  usage: Record<string, unknown> | null;
+  latency_ms: number | null;
+  created_at: string;
+}
+
+export interface KBHistoryItem {
+  id: string;
+  query: string;
+  status: KBAnswer["status"];
+  confidence_score: number | null;
+  confidence_label: KBConfidence["label"] | null;
+  created_at: string;
+}
+
+export const kbApi = {
+  status: (t: TokenGetter) => apiFetch<KBStatus>("/v1/kb/status", t),
+  ask: (t: TokenGetter, query: string, sources?: string[]) =>
+    apiFetch<KBAnswer>("/v1/kb/ask", t, {
+      method: "POST",
+      body: JSON.stringify({ query, sources: sources?.length ? sources : null }),
+    }),
+  history: (t: TokenGetter, limit = 30) => apiFetch<KBHistoryItem[]>(`/v1/kb/history?limit=${limit}`, t),
+  historyItem: (t: TokenGetter, id: string) =>
+    apiFetch<KBAnswer>(`/v1/kb/history/${encodeURIComponent(id)}`, t),
+};

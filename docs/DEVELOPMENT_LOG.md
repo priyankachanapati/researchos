@@ -57,3 +57,38 @@ came out of it (see IMPLEMENTATION_PLAN Phase 1).
 
 **Local stack added:** `backend/scripts/dev-db.sh` (local `researchos_dev` database with migrations) and
 `.claude/launch.json` (frontend + backend dev servers).
+
+## 2026-12-22 — Phase 2 (Software AI/ML knowledge base, primary RAG)
+
+**Built**
+- Migration `…0200_software_kb` (pgvector, kb_sources/documents/chunks, `kb_hybrid_search`, rag_queries, RLS).
+- `app/rag/`: source registry (10 official sources, pinned), sparse git fetch, parsers for 6 formats,
+  structure-aware chunker, fastembed bge-small embeddings, incremental ingestion, hybrid retrieval,
+  cross-encoder reranking, documented confidence and refusal, Claude grounded generation with
+  native citations and mechanical citation verification, evaluation and calibration CLI.
+- API `/v1/kb/{status,search,ask,history}`. UI `/knowledge`: ask box with source filters, cited answers
+  (verified/unverified chips, uncited text flagged), confidence breakdown, evidence cards with
+  per-score "why this passage", refusal state, history, sources table.
+
+**Dependencies added (approved in §19):** `fastembed` (ONNX runtime, local models), `anthropic` (Claude
+SDK 2.24). Frontend: shadcn `hover-card`, `collapsible`.
+
+**Issues found and fixed**
+- Admonitions lost their trailing colon ("Tip:" → "Tip"). Fixed with a shared label helper.
+- Merged tiny sections took the tiny section's heading. The merged chunk now uses the larger section's heading.
+- Parser changes were invisible to incremental ingestion, so `PIPELINE_VERSION` is now part of the checksum.
+- Hugging Face docs contain `> [!AgentPrompt]` callouts, instructions addressed to AI assistants. These are now
+  dropped at ingestion, so they cannot be retrieved and act as prompt injection.
+- Citation sentinel on a closing code fence broke fence parsing (found by a component test).
+- Passages kept the source's hard line wraps, so paragraphs are now reflowed.
+- uvicorn `--reload` watched the documentation cache and restarted mid-request during ingestion, so reload
+  is now limited to `app/`. Models are now warmed up in the background at startup.
+- **Negative result:** AND keyword semantics looked like a weakness, so an OR variant was implemented. Measured
+  on identical labels, it improved keyword-only recall but *lowered* the reranker's candidate-pool recall
+  and the fusion ranking, with production Hit@5 unchanged. It was withdrawn (it only ran on the local dev DB).
+- Reranker ablation: bge-reranker-base gave no Hit@5 gain at ~10× CPU, so MiniLM was kept
+  (configurable via `KB_RERANK_MODEL`).
+- Support-threshold calibration switched from F1 (degenerate under class imbalance) to Youden's J.
+
+**Evaluation:** 77 labelled questions. Production Hit@5 = 0.919, MRR@10 = 0.802. Refusal answers 97%
+of answerable questions and refuses 93% of off-topic ones (τ_refuse = 0.35). See RAG_EVALUATION.md.

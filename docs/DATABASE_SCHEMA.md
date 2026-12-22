@@ -48,3 +48,21 @@ Enums: `project_status` (draft, active, paused, completed, archived),
   UPDATE rows store only the changed columns; no-op updates are not logged.
 - `audit_log_no_update_delete`, `audit_log_no_truncate`: reject any modification, including from
   privileged roles.
+
+## Implemented (migration `20261222000200_software_kb`)
+
+Extension `vector` (pgvector) in schema `extensions`.
+
+| Table | Key columns | Notes |
+|---|---|---|
+| `kb_sources` | `id`, `slug` (unique), name, framework, repo_url, ref, commit_sha, version_label, license, homepage_url, document_count, chunk_count, last_ingested_at | One per curated source |
+| `kb_documents` | `id bigint`, `source_id`, path, url, title, checksum, chunk_count | Unique `(source_id, path)` |
+| `kb_chunks` | `id bigint`, `document_id`, `source_id`, chunk_index, heading_path, content, token_estimate, has_code, `embedding halfvec(384)`, `tsv` (generated, weighted A/B) | HNSW `halfvec_cosine_ops` (m=16, ef_construction=64); GIN on `tsv` |
+| `rag_queries` | `id`, `owner_id` (JWT default), query, source_filter, status, refusal_reason, answer jsonb, confidence jsonb, passages jsonb, model, usage jsonb, latency_ms | The user's KB question history |
+
+Function `kb_hybrid_search(query_embedding, query_text, match_count, candidate_count, rrf_k, source_slugs)`
+is SECURITY INVOKER with `hnsw.ef_search = 100`. It returns chunk ids with semantic/keyword ranks and scores and the
+RRF score.
+
+RLS: `kb_*` are readable by every authenticated user and writable only by `service_role` (ingestion).
+`rag_queries` is owner-only for select and insert, with insert limited to the listed columns.

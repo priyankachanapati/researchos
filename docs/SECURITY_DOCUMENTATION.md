@@ -41,6 +41,19 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 - `DATABASE_URL`, `CLERK_SECRET_KEY` and future LLM/E2B keys are server-only and git-ignored (`.env*`).
 - CORS allows only configured origins and no credentials (bearer tokens, not cookies).
 
+### Knowledge base (Phase 2)
+- The corpus is read-only for users (RLS plus grants), and only the `service_role` ingestion job writes it.
+  Question history (`rag_queries`) is owner-only.
+- **Prompt injection:** retrieved documentation is treated as data. `> [!AgentPrompt]` callouts
+  (instructions aimed at AI assistants found in vendor docs) are stripped at ingestion. The answer
+  model gets no tools, and its system prompt marks document content as non-instructions. The frontend
+  never renders raw HTML from passages or answers.
+- **No fabricated citations:** every citation is verified against the stored passage text. Unverified
+  or uncited text is flagged in the UI and lowers the confidence score.
+- Code includes during ingestion are resolved only inside the fetched checkout (no path traversal).
+- `ANTHROPIC_API_KEY` is server-only. LLM calls happen outside database transactions, with timeouts and
+  bounded retries.
+
 ## Required Clerk configuration
 Clerk Dashboard → Sessions → Customize session token:
 ```json
