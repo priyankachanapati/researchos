@@ -86,3 +86,16 @@ Errors from workflow actions use `{"detail": "..."}` or, when there is structure
 | POST | `/v1/approvals/{id}/decision` | Body `{decision: "approve"\|"reject"\|"request_revision", feedback?, edited_plan?}` (extra fields rejected). 422 feedback missing for a revision, `edited_plan` on a non-approve decision, invalid or non-compliant edited plan, or **APPROVAL-001** (`details: {rule, failing_rules}`) · 409 no longer pending |
 
 All of these are owner-scoped and RLS-protected; another user's ids return 404.
+
+## Literature review and synthesis (Phase 4)
+
+| Method | Path | Response / notes |
+|---|---|---|
+| POST | `/v1/projects/{id}/runs` | Body (optional) `{"start_from": "auto" \| "planning" \| "literature"}`. `auto` continues from the approved plan for the current question version; `literature` without one → 409 |
+| GET | `/v1/projects/{id}/literature` | Latest review: `{run_id, papers[{paper, relevance, rank, included, inclusion_reason, found_by, analysis}], searches[], evaluations[] (LIT-*)}` |
+| GET | `/v1/projects/{id}/papers/{paper_id}/abstract` | `{abstract}` (only for papers linked to the project) |
+| GET | `/v1/projects/{id}/syntheses` | Synthesis versions, newest first |
+| GET | `/v1/syntheses/{id}` | `{synthesis, claims[{text, claim_type, proposed_type, sub_question_ids, evidence[{quote, paper_ref, page, verified, url, stance, kind}]}], evaluations[] (SYN-*)}` |
+| POST | `/v1/projects/{id}/evidence/search` | Body `{query (3–500 chars), top_k ≤ 20}` → hybrid search over the project's included papers |
+
+All owner-scoped; another user's ids return 404.

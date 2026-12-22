@@ -1,8 +1,9 @@
 # Agent Architecture
 
-**Status: 🟡 Phase 3 implemented.** The orchestration core and the **Research Planning Agent** are built
-and tested end to end with a human approval checkpoint. The other seven agents and the Adaptive Research
-Controller arrive in Phases 4–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
+**Status: 🟡 Phases 3–4 implemented.** The orchestration core, the **Research Planning**, **Literature
+Analysis** and **Research Synthesis** agents are built, tested and live-verified. Gap Identification,
+Experiment Design, Coding, Results Analysis, Report and the Adaptive Research Controller arrive in
+Phases 5–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
 
 Approved design: [ARCHITECTURE_PROPOSAL.md](ARCHITECTURE_PROPOSAL.md) §3 (agents), §9 (communication),
 §10 (HITL), §12 (controller), §13 (neuro-symbolic), §14 (energy).
@@ -28,20 +29,26 @@ Browser ──REST──▶ FastAPI (API)                     Worker process (py
   process or connection: it is resumed from its checkpoint by a `run.resume` job when the human decides.
   A worker that dies mid-node is recovered: the job is reclaimed and the graph re-runs from the last checkpoint.
 
-## Workflow graph (Phase 3)
+## Workflow graph (Phases 3–4)
 
 ```
-START → plan → review ──approve──▶ finalize → END   (run completed_through = planning)
-                 │  ──revise───▶ plan (new version, feedback in prompt)
-                 └─ ──reject───▶ close → END        (run cancelled, plan rejected)
+START ─(new plan)──▶ plan → review ──approve──▶ approve_plan → literature → synthesis → END
+  │                           │ ──revise───▶ plan (new version, feedback in prompt)
+  │                           └─ ──reject───▶ close → END (run cancelled, plan rejected)
+  └─(continue from the approved plan)──────────────────────▶ literature
 ```
 
 | Node | What it does |
 |---|---|
 | `plan` | Opens a `stage_executions` row, calls the Planning Agent, saves the plan as a new version, evaluates the symbolic rules, stores the trace, opens an approval. |
 | `review` | `interrupt()` — the graph pauses until a `run.resume` job carries the human decision. Marks the plan superseded/rejected on revise/reject. |
-| `finalize` | Marks the approved version `approved` (others `superseded`), completes the stage and run, sets the project to *paused at planning* until Phase 4 adds the next stage. |
+| `approve_plan` | Marks the approved version `approved` (others `superseded`), completes the planning stage (`completed_through = planning`). |
+| `literature` | Literature stage (below). Blocking LIT rules stop the run with the reason. |
+| `synthesis` | Synthesis stage (below); completes the run (`completed_through = synthesis`) and pauses the project until Phase 5 adds gap identification. |
 | `close` | Rejection: cancels the run and pauses the project. |
+
+`POST /v1/projects/{id}/runs` with `start_from: "auto"` (default) continues from the approved plan when one
+exists for the **current** question version; `"planning"` forces re-planning.
 
 State (`WorkflowState`) holds only ids and the decision; every artifact lives in its own table, so the
 checkpoint stays small and all content is queryable and auditable.
@@ -77,6 +84,33 @@ checkpoint stays small and all content is queryable and auditable.
 - Every attempt is metered in `llm_calls` with its `provider`, so fallbacks are visible per run.
 - Either key alone works (single-provider chain). Free tiers have low per-minute and per-day limits.
 
+## Literature Analysis agent (`app/agents/literature.py`, `app/orchestration/literature_stage.py`)
+
+| Step | What happens | Where it is recorded |
+|---|---|---|
+| Search | Every plan query (max 6) × arXiv, Semantic Scholar, OpenAlex; polite pacing, bounded retries | `literature_searches` (one row per request, with status and error) |
+| Merge | Deduplicate by DOI → arXiv id → normalised title; merge fields and "found by" | `papers.sources`, `project_papers.found_by` |
+| Rank | Cosine similarity of question vs title + abstract (local bge-small) | `project_papers.relevance`, `rank` |
+| Verify | DOI at Crossref (else DataCite) or arXiv id at arXiv; title similarity ≥ 0.9; DataCite datasets/software are not papers | `papers.metadata_verified`, `verification` |
+| Select | Top 8 verified papers with similarity ≥ 0.55; every exclusion keeps its reason | `project_papers.included`, `inclusion_reason` |
+| Full text | Open-access PDF (safe download) → PyMuPDF → section-aware chunks (references dropped) → embeddings; abstract otherwise | `paper_chunks`, `papers.fulltext_status` |
+| Analyse | Per paper: abstract + 6 passages most similar to the question → `PaperAnalysisDraft` (method, findings, limitations, conclusions), each finding/limitation with a verbatim quote | `paper_analyses` |
+| Verify quotes | Each quote located (case/whitespace-insensitive) in the passage text; unverified quotes are flagged and never become evidence; a limitation is "stated by the authors" only if its quote verifies | `evidence_items.verified`, page, char span |
+
+Per-paper LLM failures are retried twice (20 s, 45 s) and then recorded as failed analyses; the stage
+continues. Every step is idempotent per run, so a retried job resumes instead of starting over.
+
+## Research Synthesis agent (`app/agents/synthesis.py`)
+
+Input: verified quotes (deduplicated) plus up to 3 passages per sub-question retrieved with
+`paper_hybrid_search` from the project's own index — at most 45 evidence items, labelled E1…En with the
+paper they come from. Output: overview, themes, open questions and typed claims
+(**consensus / contradiction / common_approach / finding**) citing evidence labels with a stance.
+Neuro-symbolic loop: SYN rules → up to 2 repair rounds with the violations → deterministic fixes for what
+remains (unknown labels dropped, uncited claims removed, under-supported consensus/contradiction
+reclassified as finding). Every fix is stored (`syntheses.content.actions`) and shown in the UI, and each
+claim keeps the type the model proposed (`claims.proposed_type`).
+
 ## Symbolic rule engine (`app/symbolic/`)
 
 Rules are data (`rules/plan.toml`: id, version, severity, title, description, rationale) bound to
@@ -95,6 +129,16 @@ rule trace. `GET /v1/rules` publishes the catalogue.
 | PLAN-007 | warning | AI/ML plans name a dataset and a library; literature-only plans name a literature source and no compute |
 | PLAN-008 | warning | At least one expected outcome and one risk with a mitigation |
 | APPROVAL-001 | error | A plan with a failing blocking rule cannot be approved (enforced in the API) |
+| LIT-001 | error | Every included paper has verified metadata |
+| LIT-002 | error | At least 3 papers analysed (else the run stops with the reason) |
+| LIT-003 | warning | Every extracted quote is found verbatim in the paper |
+| LIT-004 | warning | Results came from at least two databases |
+| LIT-005 | warning | At least half the included papers analysed from full text |
+| SYN-001 | error | Every claim cites at least one existing evidence item |
+| SYN-002 | error | A consensus claim is supported by ≥ 2 different papers |
+| SYN-003 | error | A contradiction cites supporting and contradicting evidence from different papers |
+| SYN-004 | warning | Every sub-question is addressed by a claim |
+| SYN-005 | warning | Claims draw on at least half the included papers |
 
 ## Human-in-the-loop
 

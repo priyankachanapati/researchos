@@ -18,6 +18,7 @@ from app.db.session import Database
 from app.llm.client import LLMCallError, LLMNotConfiguredError, StructuredLLM
 from app.orchestration import jobs, store
 from app.orchestration.graph import ENGINE, Deps, build_graph
+from app.orchestration.literature_stage import LiteratureToolkit
 from app.orchestration.store import RunRef
 from app.symbolic.engine import RuleEngine, default_engine
 
@@ -48,13 +49,18 @@ class WorkflowRunner:
     @classmethod
     @asynccontextmanager
     async def open(
-        cls, db: Database, checkpoint_url: str, *, llm: StructuredLLM | None, rules: RuleEngine | None = None
+        cls,
+        db: Database,
+        checkpoint_url: str,
+        *,
+        llm: StructuredLLM | None,
+        rules: RuleEngine | None = None,
+        literature: LiteratureToolkit | None = None,
     ) -> AsyncIterator["WorkflowRunner"]:
         async with AsyncPostgresSaver.from_conn_string(checkpoint_url) as saver:
             await saver.setup()
-            graph = build_graph(Deps(db=db, llm=llm, rules=rules or default_engine())).compile(
-                checkpointer=saver
-            )
+            deps = Deps(db=db, llm=llm, rules=rules or default_engine(), literature=literature)
+            graph = build_graph(deps).compile(checkpointer=saver)
             yield cls(db, graph)
 
     async def process(self, job: Job) -> None:
@@ -84,6 +90,8 @@ class WorkflowRunner:
                     "plan_id": None,
                     "revision_feedback": None,
                     "decision": None,
+                    "start_from": job.payload.get("start_from", "planning"),
+                    "approved_plan_id": job.payload.get("approved_plan_id"),
                 }
             )
         elif job.kind == "run.resume":

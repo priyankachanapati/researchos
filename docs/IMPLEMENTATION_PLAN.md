@@ -9,7 +9,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 1. Design system & shell | shadcn/ui theme, landing, app shell, dashboard, project creation/list/detail UI, component tests | ✅ 2026-12-22 (browser-verified) |
 | 2. Software KB RAG | Ingestion, chunking, embeddings (pgvector), hybrid search, reranker, confidence + refusal, "Ask the KB" | ✅ 2026-12-22 (answer generation awaits an API key) |
 | 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events (polled), approvals, rule engine, LLM metering, Planning agent | ✅ 2026-12-23 (live-verified with Groq + Gemini) |
-| 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ⏳ |
+| 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ✅ 2026-12-23 (live-verified) |
 | 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ⏳ |
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ⏳ |
 | 7. Results analysis | Statistics, charts, number-matching rule | ⏳ |
@@ -113,3 +113,25 @@ answer was generated with 100% verified quote citations. Details in DEVELOPMENT_
 
 **Deviation from the proposal:** live events use authenticated API polling (1.5 s while a run is
 active) instead of Supabase Realtime. See DEVELOPMENT_LOG.md.
+
+## Phase 4 — Literature analysis and synthesis (✅ implemented and live-verified)
+
+**Built**
+- Migration `…0400_literature`: papers cache, paper chunks (Corpus B), project papers, search log, paper
+  analyses, evidence items, syntheses, claims, claim–evidence links, `paper_hybrid_search()`; owner-only RLS.
+- Scholarly clients: arXiv, Semantic Scholar, OpenAlex (search); Crossref, DataCite and arXiv (verification).
+- Safe open-access PDF download and PyMuPDF extraction into section-aware passages.
+- Literature Analysis agent with verbatim-quote verification; Research Synthesis agent with typed claims,
+  repair loop and deterministic rule fixes; 10 new rules (LIT-001…005, SYN-001…005).
+- Workflow: plan → approve → literature → synthesis; runs can continue from the approved plan.
+- API: literature review, abstracts, syntheses, evidence search; run start option.
+- UI: Literature tab (papers with analyses and verified quotes, exclusions with reasons, search log, rule
+  checks, search box over the project's papers) and Synthesis tab (overview, themes, claims with evidence,
+  rule trace, rule enforcement); "Continue: literature review" / "Re-plan" on the overview.
+
+**Verification:** backend 168 tests, frontend 57; lint, strict type-checks and build pass. Live run with
+real APIs and Groq: see DEVELOPMENT_LOG.md (8 papers, 43/43 quotes verified, 7 claims, 5 min 49 s).
+
+**Not done in this phase (tracked):** paper-to-paper relations (`paper_relations`) and a side-by-side
+compare view; reranking in Corpus B; language filtering (a non-English paper was included in the live run);
+Supabase Storage for PDFs (PDFs are not stored at all).

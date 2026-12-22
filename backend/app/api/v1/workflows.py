@@ -21,6 +21,7 @@ from app.db.models import (
 )
 from app.orchestration import service
 from app.orchestration.service import StartOptions, WorkflowError
+from app.schemas.literature import StartRunIn
 from app.schemas.workflow import (
     ApprovalOut,
     Capabilities,
@@ -69,11 +70,15 @@ async def rule_catalogue(request: Request, user: CurrentUser) -> list[RuleOut]:
 
 
 @router.post("/projects/{project_id}/runs", response_model=RunOut, status_code=status.HTTP_201_CREATED)
-async def start_run(project_id: uuid.UUID, request: Request, user: CurrentUser, db: DB) -> RunOut:
+async def start_run(
+    project_id: uuid.UUID, request: Request, user: CurrentUser, db: DB, body: StartRunIn | None = None
+) -> RunOut:
+    """Start a run. `start_from` "auto" continues from the approved plan when one exists for the
+    current question version; otherwise planning starts."""
     llm = request.app.state.llm
     opts = StartOptions(agent_model=llm.model if llm else "none", llm_configured=llm is not None)
     try:
-        run = await service.start_run(db, user, project_id, opts)
+        run = await service.start_run(db, user, project_id, opts, (body or StartRunIn()).start_from)
     except WorkflowError as exc:
         raise _http(exc) from None
     return RunOut.model_validate(run)

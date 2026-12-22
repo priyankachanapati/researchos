@@ -11,6 +11,7 @@ import {
 import {
   api,
   kbApi,
+  literatureApi,
   workflowApi,
   isActiveRun,
   type AgentEvent,
@@ -19,6 +20,7 @@ import {
   type ProjectCreateInput,
   type ProjectListParams,
   type ProjectUpdateInput,
+  type StartFrom,
 } from "@/lib/api";
 
 export const PAGE_SIZE = 24;
@@ -302,7 +304,7 @@ export function useStartRun(projectId: string) {
   const { getToken } = useAuth();
   const invalidate = useInvalidateWorkflow();
   return useMutation({
-    mutationFn: () => workflowApi.startRun(getToken, projectId),
+    mutationFn: (startFrom: StartFrom = "auto") => workflowApi.startRun(getToken, projectId, startFrom),
     onSuccess: () => invalidate(projectId),
   });
 }
@@ -323,5 +325,54 @@ export function useDecide(projectId?: string) {
     mutationFn: ({ approvalId, decision, feedback }: { approvalId: string; decision: ApprovalDecision; feedback?: string }) =>
       workflowApi.decide(getToken, approvalId, decision, feedback),
     onSuccess: (a) => invalidate(projectId ?? a.project_id),
+  });
+}
+
+// ----------------------------------------------------------------------------- literature (Phase 4)
+
+/** `poll`: refetch while a run may be adding papers, analyses or a synthesis. */
+export function useLiterature(projectId: string, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "literature"],
+    queryFn: () => literatureApi.review(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function usePaperAbstract(projectId: string, paperId: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "paper", paperId, "abstract"],
+    queryFn: () => literatureApi.abstract(getToken, projectId, paperId as string),
+    enabled: ready && Boolean(paperId),
+    staleTime: Infinity,
+  });
+}
+
+export function useSyntheses(projectId: string, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "syntheses"],
+    queryFn: () => literatureApi.syntheses(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function useSynthesisDetail(synthesisId: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["synthesis", synthesisId],
+    queryFn: () => literatureApi.synthesis(getToken, synthesisId as string),
+    enabled: ready && Boolean(synthesisId),
+  });
+}
+
+export function useEvidenceSearch(projectId: string) {
+  const { getToken } = useAuth();
+  return useMutation({
+    mutationFn: (query: string) => literatureApi.searchEvidence(getToken, projectId, query),
   });
 }

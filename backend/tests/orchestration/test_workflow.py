@@ -87,10 +87,11 @@ async def test_full_approval_flow(database: Database, make_runner, user_project)
         )
         assert await drain(runner, run.id) == 1
         r, plans, approvals, events, project = await _state(database, user, run.id)
-        assert r.status == "completed" and r.completed_through == "planning" and r.finished_at
+        assert r.status == "completed" and r.completed_through == "synthesis" and r.finished_at
         assert plans[0].status == "approved" and approvals[0].status == ApprovalStatus.approved
-        assert events[-2:] == ["approval.decided", "run.completed"]
-        assert project.status == "paused" and project.current_stage == "planning"
+        assert events[events.index("approval.decided") + 1] == "plan.approved"
+        assert events[-2:] == ["synthesis.created", "run.completed"]
+        assert project.status == "paused" and project.current_stage == "synthesis"
 
 
 async def test_symbolic_repair_loop(database: Database, make_runner, user_project) -> None:  # type: ignore[no-untyped-def]
@@ -145,7 +146,9 @@ async def test_revision_then_approval(database: Database, make_runner, user_proj
     async with database.user_transaction(user) as s:
         stages = (
             await s.scalars(
-                select(StageExecution).where(StageExecution.run_id == run.id).order_by(StageExecution.attempt)
+                select(StageExecution)
+                .where(StageExecution.run_id == run.id, StageExecution.stage == "planning")
+                .order_by(StageExecution.attempt)
             )
         ).all()
     assert [(st.attempt, st.status) for st in stages] == [(1, "superseded"), (2, "succeeded")]
@@ -245,7 +248,9 @@ async def test_transient_error_is_retried(database: Database, make_runner, user_
     async with database.user_transaction(user) as s:
         stages = (
             await s.scalars(
-                select(StageExecution).where(StageExecution.run_id == run.id).order_by(StageExecution.attempt)
+                select(StageExecution)
+                .where(StageExecution.run_id == run.id, StageExecution.stage == "planning")
+                .order_by(StageExecution.attempt)
             )
         ).all()
         calls = (

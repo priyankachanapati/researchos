@@ -66,6 +66,24 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 - LangGraph checkpoints live in a private `langgraph` schema not exposed to API roles.
 - Every model call is recorded (`llm_calls`) with a prompt hash, not the prompt text.
 
+### Literature (Phase 4)
+- **SSRF-safe PDF download:** https only, credentials in URLs rejected, every hop (≤ 3 redirects) must resolve
+  to public addresses only (no loopback, private, link-local, reserved), 25 MB cap enforced while streaming,
+  `%PDF` signature required, 40-page parsing cap. Residual risk: DNS can change between the check and the
+  connection (rebinding); acceptable for this threat model, noted for Phase 10.
+- **Untrusted XML (arXiv):** parsed with the standard library, which never resolves external entities; expat
+  2.10 limits entity expansion.
+- **Anti-fabrication:** papers count only if their DOI resolves at Crossref/DataCite or their arXiv id at arXiv
+  with a matching title; quotes count as evidence only if found verbatim in the stored text; claims are
+  linked to evidence ids, never to model-written citations.
+- **Prompt injection:** paper text is passed as labelled `<passage>`/`<evidence>` data blocks; agents have no
+  tools.
+- **Privacy:** the shared paper cache is visible to a user only through their own projects (RLS), so it cannot
+  reveal other users' research topics. Only the plan's search queries are sent to scholarly APIs; no user
+  data. A contact email is sent to OpenAlex/Crossref only if `SCHOLARLY_CONTACT_EMAIL` is set.
+- **Copyright:** PDFs are not stored (SHA-256 only); extracted passages are kept for private analysis, and the
+  UI shows short quotes with links to the publisher or arXiv.
+
 ## Required Clerk configuration
 Clerk Dashboard → Sessions → Customize session token:
 ```json

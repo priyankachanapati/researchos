@@ -50,6 +50,9 @@ The worker needs a **direct or session-mode** Postgres connection (port 5432), n
 pooler (6543): the LangGraph checkpointer selects its private schema through a connection startup
 option (`search_path=langgraph`), which transaction pooling does not preserve. It creates its `langgraph` schema tables on first start. It stops cleanly on
 SIGTERM; an interrupted job is reclaimed after its 5-minute lease.
+From Phase 4 the worker also needs outbound HTTPS to arXiv, Semantic Scholar, OpenAlex, Crossref, DataCite
+and open-access PDF hosts, and loads the local embedding model (`MODEL_CACHE_DIR`, ~130 MB on first use).
+A literature run takes several minutes, mostly waiting on rate limits.
 
 ## 4. Frontend
 Local: `cd frontend && cp .env.example .env.local && npm install && npm run dev`.

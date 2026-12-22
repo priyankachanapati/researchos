@@ -122,7 +122,7 @@ async def test_full_flow_over_http(
     decided = (await api.get("/v1/approvals", params={"status": "decided"}, headers=h)).json()
     assert [a["status"] for a in decided] == ["approved"]
     project = (await api.get(f"/v1/projects/{pid}", headers=h)).json()
-    assert project["status"] == "paused" and project["current_stage"] == "planning"
+    assert project["status"] == "paused" and project["current_stage"] == "synthesis"
 
 
 async def test_approval_rule_blocks_over_http(

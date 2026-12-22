@@ -1,0 +1,104 @@
+# Symbolic rules for the literature review and the synthesis (approved architecture §3, §13).
+# error   — the stage output is blocked or fixed deterministically (see app/agents/synthesis.py)
+# warning — shown to the researcher; does not block
+
+[[rule]]
+id = "LIT-001"
+version = 1
+applies_to = "literature_review"
+severity = "error"
+title = "Included papers have verified metadata"
+description = "Every included paper's DOI resolves at Crossref, or its arXiv id at arXiv, with a matching title (similarity ≥ 0.9)."
+rationale = "Anti-fabrication: a citation must point to a paper that demonstrably exists."
+check = "included_papers_verified"
+
+[[rule]]
+id = "LIT-002"
+version = 1
+applies_to = "literature_review"
+severity = "error"
+title = "Enough papers were analysed"
+description = "At least three papers were successfully analysed."
+rationale = "A synthesis of one or two papers is not a literature review; continuing would overstate the evidence."
+check = "enough_papers_analysed"
+params = { min_papers = 3 }
+
+[[rule]]
+id = "LIT-003"
+version = 1
+applies_to = "literature_review"
+severity = "warning"
+title = "Extracted quotes are verbatim"
+description = "Every quote the agent extracted is found verbatim (whitespace- and case-insensitive) in the paper text."
+rationale = "Quotes that cannot be located may be paraphrases or hallucinations; they are excluded from evidence."
+check = "quotes_verified"
+
+[[rule]]
+id = "LIT-004"
+version = 1
+applies_to = "literature_review"
+severity = "warning"
+title = "More than one database searched"
+description = "Search results came from at least two scholarly databases."
+rationale = "A single database's coverage and ranking can bias which work is found."
+check = "multiple_databases"
+
+[[rule]]
+id = "LIT-005"
+version = 1
+applies_to = "literature_review"
+severity = "warning"
+title = "Most papers analysed from full text"
+description = "At least half of the included papers had open-access full text."
+rationale = "Abstracts omit methods detail and limitations; abstract-only analysis is shallower."
+check = "full_text_coverage"
+
+[[rule]]
+id = "SYN-001"
+version = 1
+applies_to = "synthesis"
+severity = "error"
+title = "Every claim cites evidence"
+description = "Each claim cites at least one evidence item, and only labels that exist."
+rationale = "Uncited claims cannot be verified (traceability)."
+check = "claims_cite_evidence"
+
+[[rule]]
+id = "SYN-002"
+version = 1
+applies_to = "synthesis"
+severity = "error"
+title = "Consensus needs two independent papers"
+description = "A consensus claim is supported by evidence from at least two different papers."
+rationale = "One paper agreeing with itself is a finding, not a consensus."
+check = "consensus_needs_two_papers"
+
+[[rule]]
+id = "SYN-003"
+version = 1
+applies_to = "synthesis"
+severity = "error"
+title = "Contradictions show both sides"
+description = "A contradiction claim cites supporting and contradicting evidence from different papers."
+rationale = "A disagreement must be demonstrated, not asserted."
+check = "contradiction_needs_both_sides"
+
+[[rule]]
+id = "SYN-004"
+version = 1
+applies_to = "synthesis"
+severity = "warning"
+title = "Sub-questions are addressed"
+description = "Each sub-question of the approved plan is addressed by at least one claim."
+rationale = "Unaddressed sub-questions show where the literature (or the synthesis) is thin."
+check = "sub_questions_addressed"
+
+[[rule]]
+id = "SYN-005"
+version = 1
+applies_to = "synthesis"
+severity = "warning"
+title = "Claims use most of the literature"
+description = "Claims draw on at least half of the included papers."
+rationale = "A synthesis built on a few papers may cherry-pick."
+check = "evidence_breadth"

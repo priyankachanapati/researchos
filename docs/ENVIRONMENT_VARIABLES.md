@@ -35,6 +35,12 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `LLM_FALLBACK_MODEL` | no | Gemini model, default `gemini-3.5-flash-lite` |
 | `LLM_REASONING_EFFORT` | no | `low` \| `medium` (default) \| `high`; Groq gpt-oss models only |
 | `LLM_FALLBACK_THINKING` | no | Gemini thinking level: `none` \| `minimal` \| `low` (default) \| `medium` \| `high` |
+| `SEMANTIC_SCHOLAR_API_KEY` | recommended | Free key; without it Semantic Scholar often answers 429 and is skipped (logged) |
+| `OPENALEX_API_KEY` | optional | Free key; without it OpenAlex shares a small daily budget per IP address |
+| `SCHOLARLY_CONTACT_EMAIL` | optional | Sent to OpenAlex/Crossref as a polite-pool contact only if set |
+| `LIT_MAX_QUERIES` / `LIT_RESULTS_PER_QUERY` | no | Defaults 6 / 8 |
+| `LIT_MAX_PAPERS` / `LIT_MIN_RELEVANCE` | no | Defaults 8 / 0.55 (cosine, bge-small) |
+| `LIT_MAX_PDF_MB` / `LIT_MAX_PAGES` / `LIT_PASSAGES_PER_PAPER` | no | Defaults 25 / 40 / 6 |
 | `LLM_TIMEOUT_S` | no | Per-request timeout, default 120 |
 | `LLM_MAX_OUTPUT_TOKENS` | no | Default 8192 |
 | `CLERK_WEBHOOK_SIGNING_SECRET` | for user sync | Svix secret (`whsec_…`) of the Clerk webhook endpoint; the endpoint returns 503 when unset |
@@ -45,7 +51,7 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 |---|---|
 | `TEST_DATABASE_URL` | Admin URL of a disposable Postgres (printed by `backend/scripts/test-db.sh`) |
 
-Later phases will add `E2B_API_KEY`, `SEMANTIC_SCHOLAR_API_KEY` and
+Later phases will add `E2B_API_KEY` and
 possibly `SUPABASE_URL`/`SUPABASE_ANON_KEY` if browser Realtime is adopted. They will be documented here when introduced.
 
 The worker (`python -m app.worker`) reads the same `backend/.env` as the API.

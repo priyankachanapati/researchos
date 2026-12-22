@@ -91,3 +91,24 @@ access is revoked.
 (`research_plans` via the owning project). All writes go through the backend's `service_role`
 transactions, so the audit log attributes them to the agent or the user. `jobs` has RLS enabled and no
 policies (backend only). Audit triggers cover `workflow_runs`, `research_plans` and `approvals`.
+
+## Implemented (migration `20261223000400_literature`)
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `papers` | Scholarly metadata cache shared across projects | Unique `dedupe_key`, partial unique on `lower(doi)` and `arxiv_id`; `sources[]`, `metadata_verified` + `verification` jsonb, `fulltext_status` (pending/full_text/abstract_only/failed), PDF SHA-256 (the PDF itself is not stored) |
+| `paper_chunks` | Full-text passages with embeddings | `halfvec(384)` HNSW, weighted `tsv` GIN; section and page per chunk |
+| `project_papers` | A project's ranked candidates | PK `(project_id, paper_id)`; relevance, rank, `included`, `inclusion_reason`, `found_by`; earlier runs' rows are marked superseded |
+| `literature_searches` | One row per query per database | status ok/error/skipped, result count, error, latency |
+| `paper_analyses` | Literature-agent output per run and paper | Unique `(run_id, paper_id)`; findings/limitations jsonb reference `evidence_items`; `based_on` abstract/full_text; actual model |
+| `evidence_items` | Atomic citable units | kind finding_quote / limitation_quote / method_quote / passage; `verified`; page and char span |
+| `syntheses` | Versioned Synthesis-agent output | Unique `(project_id, version)`; content: overview, themes, open questions, rule actions, repairs |
+| `claims` | Claims of a synthesis | `claim_type` and the model's `proposed_type`; sub-question ids |
+| `claim_evidence` | Claim ↔ evidence links | stance supports/contradicts |
+
+Function `paper_hybrid_search(target_project, query_embedding, query_text, match_count, candidate_count,
+rrf_k)` is SECURITY INVOKER and searches only the project's included papers.
+
+**Access:** SELECT-only grants to `authenticated` with owner policies; `papers` and `paper_chunks` are
+visible only through a `project_papers` link owned by the user. Writes come from the worker
+(`service_role`). Audit triggers on `syntheses` and `project_papers`.

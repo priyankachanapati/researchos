@@ -9,7 +9,7 @@ from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import dashboard, kb, me, projects, webhooks, workflows
+from app.api.v1 import dashboard, kb, literature, me, projects, webhooks, workflows
 from app.core.auth import ClerkJWTVerifier, build_jwks_client
 from app.core.config import Settings, build_llm, get_settings
 from app.db.session import Database, create_engine
@@ -112,5 +112,6 @@ def create_app(
     v1.include_router(webhooks.router)
     v1.include_router(kb.router)
     v1.include_router(workflows.router)
+    v1.include_router(literature.router)
     app.include_router(v1)
     return app

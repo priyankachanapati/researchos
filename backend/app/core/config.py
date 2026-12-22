@@ -55,6 +55,19 @@ class Settings(BaseSettings):
     llm_timeout_s: float = Field(default=120.0, gt=0, le=600)
     llm_max_output_tokens: int = Field(default=8192, ge=1024, le=65536)
 
+    # Literature (Phase 4). Keys are optional: without them Semantic Scholar is often
+    # rate-limited and OpenAlex shares a small daily budget per IP address.
+    semantic_scholar_api_key: SecretStr | None = None
+    openalex_api_key: SecretStr | None = None
+    scholarly_contact_email: str | None = None  # sent to OpenAlex/Crossref only if set
+    lit_results_per_query: int = Field(default=8, ge=1, le=25)
+    lit_max_queries: int = Field(default=6, ge=1, le=12)
+    lit_max_papers: int = Field(default=8, ge=3, le=25)
+    lit_min_relevance: float = Field(default=0.55, ge=0.0, le=1.0)
+    lit_max_pdf_mb: int = Field(default=25, ge=1, le=100)
+    lit_max_pages: int = Field(default=40, ge=1, le=200)
+    lit_passages_per_paper: int = Field(default=6, ge=1, le=20)
+
     _split_parties = field_validator("clerk_authorized_parties", mode="before")(_split_csv)
     _split_origins = field_validator("cors_origins", mode="before")(_split_csv)
 

@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 3): 141 backend + 50 frontend tests, all passing
+## Current suites (through Phase 4): 168 backend + 57 frontend tests, all passing
 
 | Suite | What it proves |
 |---|---|
@@ -40,12 +40,15 @@ issues.
 | `orchestration/test_rules.py` | Every plan rule on passing and failing inputs, catalogue loading, rule versions and explanations, APPROVAL-001. |
 | `orchestration/test_workflow_api.py` | HTTP flow with incremental event cursor, run detail and usage, approvals inbox and history, decision validation, APPROVAL-001 over HTTP, cancel, isolation (404 for other users), agents disabled without a key. |
 | `test_llm_providers.py` | Provider chain without network: JSON-schema conversion (refs inlined, property names preserved, closed objects), Groq strict request shape, Groq and Gemini error classification (429, 5xx, auth, schema-invalid, timeout, safety block), fallback on every Groq failure kind, schema-invalid output falls back, retryable vs permanent when all fail, settings → chain. |
+| `test_literature_units.py` | No network: arXiv Atom / Semantic Scholar / OpenAlex parsing (mocked HTTP), retry on 429, no personal data sent, DOI/arXiv normalisation, merge and dedupe, Crossref/DataCite/arXiv verification (title match, mismatch, DataCite software excluded), SSRF guard (http, credentials, private/loopback/link-local/IPv6, unsafe redirect), size cap and non-PDF rejection, PDF extraction (sections, pages, references dropped), quote location, quote verification and limitation downgrade, SYN rules and deterministic fixes. |
+| `orchestration/test_literature_flow.py` | Real Postgres + graph with fake databases, fake verifier, generated PDFs and a scripted model: search log (3 × 3), unverifiable paper excluded with reason, full text vs abstract fallback, references not indexed, paraphrased quote flagged (LIT-003), synthesis repair rounds then reclassification and removal recorded, claims linked only to verified evidence, continue from approved plan (no re-planning, synthesis v2), too few papers stops the run (LIT-002), source outage logged not fatal, analysis failures recorded, HTTP API, and **another user cannot see cached papers, passages or evidence (RLS)**. |
 | `test_schema_alignment.py` | ORM models match migrations; every public table has RLS enabled. |
 | `frontend/src/lib/__tests__/validation-format.test.ts` | zod limits equal the API's, trimming, relative time, audit descriptions derived only from diffs, list query strings. |
 | `frontend/src/components/research/__tests__/display.test.tsx` | Status badge, pipeline rail (not started / current / literature-only), activity timeline, stat cards show API counts verbatim. |
 | `frontend/src/components/research/__tests__/interactions.test.tsx` | New-project form blocks invalid input and submits trimmed values. Archive and restore call the API; delete requires explicit confirmation and can be cancelled. |
 | `frontend/src/components/knowledge/__tests__/knowledge.test.tsx` | Markdown block parsing, no raw HTML rendered, citation chips (verified/unverified), uncited text flagged, chip → passage navigation, citations on code blocks, confidence meter shows every component. |
 | `frontend/src/components/workflow/__tests__/workflow.test.tsx` | Approval panel (approve, feedback required for revision, APPROVAL-001 disables approve, decided state), rule trace ordering and summary, run control (disabled without a key with the reason, start, waiting link, cancel), start guards, event timeline, plan document, pipeline rail waiting/complete states. |
+| `frontend/src/components/literature/__tests__/literature.test.tsx` | Paper card (verification, full text, similarity, sources, DOI link, verified vs unverified quotes, author-stated vs inferred limitations, exclusion reason, lazy abstract), claim list (grouping, evidence, reclassification disclosed), run control continue/re-plan and the question-version guard. |
 | `frontend/src/lib/__tests__/api.test.ts` | Bearer token attached, no call without a session, FastAPI error and validation messages surfaced, network failure and 204 handled. |
 
 ## Planned (per phase)

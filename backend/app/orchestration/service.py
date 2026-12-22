@@ -52,8 +52,31 @@ class StartOptions:
     llm_configured: bool
 
 
+StartFrom = Literal["auto", "planning", "literature"]
+
+
+async def approved_plan_for(s: Any, project_id: uuid.UUID, question_version: int) -> ResearchPlan | None:
+    """The approved plan made for the project's *current* question version, if any."""
+    plan: ResearchPlan | None = await s.scalar(
+        select(ResearchPlan)
+        .join(WorkflowRun, WorkflowRun.id == ResearchPlan.run_id)
+        .where(
+            ResearchPlan.project_id == project_id,
+            ResearchPlan.status == "approved",
+            WorkflowRun.question_version == question_version,
+        )
+        .order_by(ResearchPlan.version.desc())
+        .limit(1)
+    )
+    return plan
+
+
 async def start_run(
-    db: Database, user: AuthenticatedUser, project_id: uuid.UUID, opts: StartOptions
+    db: Database,
+    user: AuthenticatedUser,
+    project_id: uuid.UUID,
+    opts: StartOptions,
+    start_from: StartFrom = "auto",
 ) -> WorkflowRun:
     if not opts.llm_configured:
         raise WorkflowError(
@@ -78,6 +101,17 @@ async def start_run(
             raise WorkflowError(
                 409, "A workflow is already running for this project.", {"run_id": str(active)}
             )
+        approved = await approved_plan_for(s, project_id, question.version)
+        if start_from == "literature" and approved is None:
+            raise WorkflowError(
+                409, "Approve a research plan for the current question before the literature review."
+            )
+        begin = (
+            "literature"
+            if (start_from == "literature" or (start_from == "auto" and approved))
+            else "planning"
+        )
+        approved_id = str(approved.id) if (approved is not None and begin == "literature") else None
 
     seed = random.SystemRandom().randrange(2**31)  # recorded for reproducibility (G10)
     try:
@@ -87,20 +121,37 @@ async def start_run(
                 owner_id=user.user_id,
                 question_version=question.version,
                 seed=seed,
-                config={"agent_model": opts.agent_model, "stages": ["planning"], "rules": "plan.toml v1"},
+                config={
+                    "agent_model": opts.agent_model,
+                    "start_from": begin,
+                    "approved_plan_id": approved_id,
+                    "stages": (["planning"] if begin == "planning" else []) + ["literature", "synthesis"],
+                    "rules": ["plan.toml v1", "literature.toml v1"],
+                },
             )
             s.add(run)
             await s.flush()
             await s.refresh(run)
-            await jobs.enqueue(s, kind="run.start", run_id=run.id)
-            await store.set_project_workflow(s, project_id, ProjectStatus.active, ResearchStage.planning)
+            await jobs.enqueue(
+                s,
+                kind="run.start",
+                run_id=run.id,
+                payload={"start_from": begin, "approved_plan_id": approved_id},
+            )
+            await store.set_project_workflow(
+                s,
+                project_id,
+                ProjectStatus.active,
+                ResearchStage.planning if begin == "planning" else ResearchStage.literature,
+            )
             await store.emit(
                 s,
                 RunRef(run.id, project_id, user.user_id),
                 agent="workflow-engine",
                 type="run.queued",
-                message=f"Research run queued for question v{question.version}",
-                payload={"seed": seed, "model": opts.agent_model},
+                message=f"Research run queued for question v{question.version}"
+                + (" (continuing from the approved plan)" if begin == "literature" else ""),
+                payload={"seed": seed, "model": opts.agent_model, "start_from": begin},
             )
     except IntegrityError as exc:  # partial unique index: lost a race with another start
         raise WorkflowError(409, "A workflow is already running for this project.") from exc

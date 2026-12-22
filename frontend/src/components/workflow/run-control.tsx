@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Activity, ArrowRight, Hourglass, KeyRound, Loader2, Play, Square } from "lucide-react";
+import { Activity, ArrowRight, BookOpenText, Hourglass, KeyRound, Loader2, Play, RotateCcw, Square } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/components/research/states";
 import {
@@ -18,9 +18,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isActiveRun, type Project, type Run } from "@/lib/api";
+import { isActiveRun, type Plan, type Project, type Run, type StartFrom } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
-import { useCancelRun, useCapabilities, useStartRun } from "@/lib/queries";
+import { useCancelRun, useCapabilities, useProjectPlans, useStartRun } from "@/lib/queries";
 import { RunStatusBadge } from "./run-status";
 
 export function startBlocker(project: Project, agentsEnabled: boolean | undefined, latest: Run | undefined): string | null {
@@ -32,8 +32,22 @@ export function startBlocker(project: Project, agentsEnabled: boolean | undefine
   return null;
 }
 
+/** True when an approved plan exists for the project's *current* question version. */
+export function canContinueFromPlan(project: Project, runs: Run[] | undefined, plans: Plan[] | undefined): boolean {
+  const approved = plans?.find((p) => p.status === "approved");
+  if (!approved || !project.research_question) return false;
+  const run = runs?.find((r) => r.id === approved.run_id);
+  return run?.question_version === project.research_question.version;
+}
+
+const STAGE_RUNNING_COPY: Partial<Record<NonNullable<Run["current_stage"]>, { text: string; tab: string }>> = {
+  literature: { text: "The literature agent is searching databases and reading papers.", tab: "literature" },
+  synthesis: { text: "The synthesis agent is combining the evidence into claims.", tab: "synthesis" },
+};
+
 export function RunControl({ project, runs, loading }: { project: Project; runs: Run[] | undefined; loading: boolean }) {
   const caps = useCapabilities();
+  const plans = useProjectPlans(project.id);
   const start = useStartRun(project.id);
   const cancel = useCancelRun(project.id);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -41,9 +55,17 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
   const blocker = startBlocker(project, caps.data?.agents_enabled, latest);
   const active = isActiveRun(latest);
 
-  const onStart = () =>
-    start.mutate(undefined, {
-      onSuccess: () => toast.success("Research run started: the planning agent is drafting your plan"),
+  const continuable = canContinueFromPlan(project, runs, plans.data);
+  const running = active && latest?.status === "running" && latest.current_stage ? STAGE_RUNNING_COPY[latest.current_stage] : undefined;
+
+  const onStart = (from: StartFrom) =>
+    start.mutate(from, {
+      onSuccess: () =>
+        toast.success(
+          from === "literature"
+            ? "Literature review started from your approved plan"
+            : "Research run started: the planning agent is drafting your plan",
+        ),
       onError: (e) => toast.error(errorMessage(e)),
     });
 
@@ -84,10 +106,27 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
                 <span className="text-muted-foreground">{latest.error}</span>
               </p>
             )}
-            {latest?.status === "completed" && latest.completed_through === "planning" && (
+            {running && (
+              <Link
+                href={`/projects/${project.id}/${running.tab}`}
+                className="flex items-center gap-3 rounded-lg border bg-accent/50 p-3 text-sm transition-colors hover:bg-accent"
+              >
+                <Loader2 className="size-4 shrink-0 animate-spin" />
+                <span className="flex-1">{running.text}</span>
+                <ArrowRight className="size-4" />
+              </Link>
+            )}
+            {latest?.status === "completed" && latest.completed_through === "synthesis" && (
               <p className="text-sm text-muted-foreground">
-                Planning is complete and the plan is approved. Literature analysis is the next stage (coming in Phase 4).
+                The literature review and synthesis are complete.{" "}
+                <Link href={`/projects/${project.id}/synthesis`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                  Read the synthesis
+                </Link>
+                . Gap identification is the next stage (coming in Phase 5).
               </p>
+            )}
+            {!active && continuable && latest?.completed_through !== "synthesis" && (
+              <p className="text-sm text-muted-foreground">Your plan is approved. Continue with the literature review.</p>
             )}
             {blocker && !active && (
               <p className="flex gap-2 text-sm text-muted-foreground">
@@ -101,10 +140,22 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
                   <Square /> Cancel run
                 </Button>
               ) : (
-                <Button onClick={onStart} disabled={Boolean(blocker) || start.isPending}>
-                  {start.isPending ? <Loader2 className="animate-spin" /> : <Play />}
-                  {latest ? "Start a new run" : "Start research"}
-                </Button>
+                continuable ? (
+                  <>
+                    <Button onClick={() => onStart("literature")} disabled={Boolean(blocker) || start.isPending}>
+                      {start.isPending ? <Loader2 className="animate-spin" /> : <BookOpenText />}
+                      {latest?.completed_through === "synthesis" ? "Redo literature review" : "Continue: literature review"}
+                    </Button>
+                    <Button variant="outline" onClick={() => onStart("planning")} disabled={Boolean(blocker) || start.isPending}>
+                      <RotateCcw /> Re-plan
+                    </Button>
+                  </>
+                ) : (
+                  <Button onClick={() => onStart("planning")} disabled={Boolean(blocker) || start.isPending}>
+                    {start.isPending ? <Loader2 className="animate-spin" /> : <Play />}
+                    {latest ? "Start a new run" : "Start research"}
+                  </Button>
+                )
               )}
               {latest && (
                 <Button asChild variant="ghost">

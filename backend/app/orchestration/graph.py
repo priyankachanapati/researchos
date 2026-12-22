@@ -1,8 +1,9 @@
-"""The research workflow as a LangGraph state machine (Phase 3: planning stage).
+"""The research workflow as a LangGraph state machine (Phases 3–4).
 
-    START → plan → review ──approved──▶ finalize → END
-                     │ └──rejected──▶ close → END
-                     └──revision requested──▶ plan (with the researcher's feedback)
+    START ─(new plan)─▶ plan → review ──approved──▶ approve_plan → literature → synthesis → END
+      │                          │ └──rejected──▶ close → END
+      │                          └──revision requested──▶ plan (with the researcher's feedback)
+      └─(continue from an approved plan)──────────────────────────▶ literature
 
 `review` calls LangGraph's `interrupt()`: the run is checkpointed in Postgres and the worker
 job ends, so nothing waits in memory while a human decides. The decision arrives later as a
@@ -19,13 +20,14 @@ from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.agents.planning import AGENT as PLANNING_AGENT
 from app.agents.planning import ResearchPlanDraft, run_planning_agent
 from app.db.models import (
     ApprovalGate,
     ApprovalStatus,
+    Claim,
     ProjectStatus,
     ResearchPlan,
     ResearchStage,
@@ -36,11 +38,16 @@ from app.db.models import (
 from app.db.session import Database
 from app.llm.client import LLMNotConfiguredError, StructuredLLM
 from app.orchestration import store
+from app.orchestration.literature_stage import LiteratureToolkit, run_literature, run_synthesis
 from app.orchestration.store import RunRef
 from app.symbolic.engine import Evaluation, RuleEngine
 
 ENGINE = "workflow-engine"
 STAGE = ResearchStage.planning
+LIT_STAGE = ResearchStage.literature
+SYN_STAGE = ResearchStage.synthesis
+LIT_AGENT = "literature-agent"
+SYN_AGENT = "synthesis-agent"
 
 
 class WorkflowState(TypedDict, total=False):
@@ -50,6 +57,8 @@ class WorkflowState(TypedDict, total=False):
     plan_id: str | None
     revision_feedback: str | None
     decision: dict[str, Any] | None
+    start_from: str | None  # "planning" (default) or "literature"
+    approved_plan_id: str | None
 
 
 @dataclass
@@ -57,6 +66,7 @@ class Deps:
     db: Database
     llm: StructuredLLM | None
     rules: RuleEngine
+    literature: "LiteratureToolkit | None" = None
 
 
 def _ref(state: WorkflowState) -> RunRef:
@@ -252,7 +262,7 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
             "revision_feedback": decision.get("feedback") if kind == "request_revision" else None,
         }
 
-    async def finalize_node(state: WorkflowState) -> dict[str, Any]:
+    async def approve_plan_node(state: WorkflowState) -> dict[str, Any]:
         ref = _ref(state)
         decision = state.get("decision") or {}
         approved_id = uuid.UUID(str(decision.get("approved_plan_id") or state["plan_id"]))
@@ -283,19 +293,166 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
                     output_type="research_plan",
                     output_id=approved_id,
                 )
-            await store.set_run(
-                s, ref.run_id, status=RunStatus.completed, completed_through=STAGE, finished_at=store.now()
+            await store.set_run(s, ref.run_id, status=RunStatus.running, completed_through=STAGE)
+            await store.emit(
+                s,
+                ref,
+                agent=ENGINE,
+                type="plan.approved",
+                stage=STAGE,
+                message="Plan approved. Starting the literature review.",
+                payload={"approved_plan_id": str(approved_id)},
             )
-            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, STAGE)
+        return {"approved_plan_id": str(approved_id)}
+
+    async def _begin(ref: RunRef, stage: ResearchStage, agent: str, message: str) -> uuid.UUID:
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            stage_exec = await store.start_stage(s, ref, stage)
+            await store.set_run(s, ref.run_id, status=RunStatus.running, current_stage=stage)
+            await store.set_project_workflow(s, ref.project_id, ProjectStatus.active, stage)
+            await store.emit(
+                s,
+                ref,
+                agent=agent,
+                type="stage.started",
+                stage=stage,
+                message=message,
+                payload={"attempt": stage_exec.attempt},
+            )
+            return stage_exec.id
+
+    async def _fail(
+        ref: RunRef, stage_id: uuid.UUID, stage: ResearchStage, agent: str, exc: Exception
+    ) -> None:
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            await store.finish_stage(s, stage_id, StageStatus.failed, error=str(exc)[:1000])
+            await store.emit(
+                s,
+                ref,
+                agent=agent,
+                type="stage.failed",
+                stage=stage,
+                message=f"{stage.value.capitalize()} failed: {exc}",
+            )
+
+    async def _context(ref: RunRef, state: WorkflowState) -> tuple[ResearchPlanDraft, str]:
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            _project, question = await store.project_context(s, ref.project_id)
+            plan = await s.get(ResearchPlan, uuid.UUID(str(state["approved_plan_id"])))
+            if plan is None or question is None:
+                raise ValueError("The approved plan or the research question is missing.")
+            return ResearchPlanDraft.model_validate(plan.content), question.text
+
+    def _require_tools() -> tuple[StructuredLLM, LiteratureToolkit]:
+        if deps.llm is None:
+            raise LLMNotConfiguredError(
+                "No model credentials are configured (GROQ_API_KEY or GEMINI_API_KEY)."
+            )
+        if deps.literature is None:
+            raise ValueError("Literature tools are not configured on this worker.")
+        return deps.llm, deps.literature
+
+    async def literature_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        llm, toolkit = _require_tools()
+        plan, question = await _context(ref, state)
+        stage_id = await _begin(ref, LIT_STAGE, LIT_AGENT, "Searching the literature for the approved plan")
+        try:
+            await run_literature(
+                db=db,
+                llm=llm,
+                rules=deps.rules,
+                toolkit=toolkit,
+                ref=ref,
+                stage_id=stage_id,
+                plan=plan,
+                question=question,
+            )
+        except Exception as exc:
+            await _fail(ref, stage_id, LIT_STAGE, LIT_AGENT, exc)
+            raise
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            await store.finish_stage(
+                s, stage_id, StageStatus.succeeded, output_type="literature_review", output_id=stage_id
+            )
+            await store.set_run(s, ref.run_id, completed_through=LIT_STAGE)
+        return {}
+
+    async def synthesis_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        llm, toolkit = _require_tools()
+        plan, question = await _context(ref, state)
+        stage_id = await _begin(ref, SYN_STAGE, SYN_AGENT, "Synthesising the evidence into claims")
+
+        async def on_repair(attempt: int, violations: list[Evaluation]) -> None:
+            async with db.system_transaction(actor_type="agent", actor_id=SYN_AGENT) as s:
+                await store.emit(
+                    s,
+                    ref,
+                    agent=SYN_AGENT,
+                    type="rules.repair",
+                    stage=SYN_STAGE,
+                    message=f"Symbolic checks failed ({', '.join(v.rule.id for v in violations)}); "
+                    "repairing the synthesis",
+                    payload={"attempt": attempt, "violations": [v.to_dict() for v in violations]},
+                )
+
+        try:
+            synthesis = await run_synthesis(
+                db=db,
+                llm=llm,
+                rules=deps.rules,
+                toolkit=toolkit,
+                ref=ref,
+                stage_id=stage_id,
+                plan=plan,
+                question=question,
+                on_repair=on_repair,
+            )
+        except Exception as exc:
+            await _fail(ref, stage_id, SYN_STAGE, SYN_AGENT, exc)
+            raise
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            claims = int(
+                await s.scalar(
+                    select(func.count()).select_from(Claim).where(Claim.synthesis_id == synthesis.id)
+                )
+                or 0
+            )
+            await store.finish_stage(
+                s, stage_id, StageStatus.succeeded, output_type="synthesis", output_id=synthesis.id
+            )
+            await store.emit(
+                s,
+                ref,
+                agent=SYN_AGENT,
+                type="synthesis.created",
+                stage=SYN_STAGE,
+                message=f"Synthesis v{synthesis.version}: {claims} claims, each linked to evidence"
+                + (
+                    ""
+                    if not synthesis.content.get("actions")
+                    else f" · {len(synthesis.content['actions'])} rule fix(es) applied"
+                ),
+                payload={"synthesis_id": str(synthesis.id), "version": synthesis.version},
+            )
+            await store.set_run(
+                s,
+                ref.run_id,
+                status=RunStatus.completed,
+                completed_through=SYN_STAGE,
+                finished_at=store.now(),
+            )
+            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, SYN_STAGE)
             await store.emit(
                 s,
                 ref,
                 agent=ENGINE,
                 type="run.completed",
-                stage=STAGE,
-                message="Planning complete. The approved plan is ready; "
-                "literature analysis arrives in the next phase.",
-                payload={"approved_plan_id": str(approved_id)},
+                stage=SYN_STAGE,
+                message="Literature review and synthesis complete. "
+                "Gap identification arrives in the next phase.",
+                payload={"synthesis_id": str(synthesis.id)},
             )
         return {}
 
@@ -320,18 +477,27 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
             )
         return {}
 
-    def route(state: WorkflowState) -> Literal["finalize", "plan", "close"]:
+    def route(state: WorkflowState) -> Literal["approve_plan", "plan", "close"]:
         kind = (state.get("decision") or {}).get("decision")
-        return {"approve": "finalize", "request_revision": "plan", "reject": "close"}[str(kind)]  # type: ignore[return-value]
+        return {"approve": "approve_plan", "request_revision": "plan", "reject": "close"}[str(kind)]  # type: ignore[return-value]
+
+    def route_start(state: WorkflowState) -> Literal["plan", "literature"]:
+        return "literature" if state.get("start_from") == "literature" else "plan"
 
     g = StateGraph(WorkflowState)
     g.add_node("plan", plan_node)
     g.add_node("review", review_node)
-    g.add_node("finalize", finalize_node)
+    g.add_node("approve_plan", approve_plan_node)
+    g.add_node("literature", literature_node)
+    g.add_node("synthesis", synthesis_node)
     g.add_node("close", close_node)
-    g.add_edge(START, "plan")
+    g.add_conditional_edges(START, route_start, {"plan": "plan", "literature": "literature"})
     g.add_edge("plan", "review")
-    g.add_conditional_edges("review", route, {"finalize": "finalize", "plan": "plan", "close": "close"})
-    g.add_edge("finalize", END)
+    g.add_conditional_edges(
+        "review", route, {"approve_plan": "approve_plan", "plan": "plan", "close": "close"}
+    )
+    g.add_edge("approve_plan", "literature")
+    g.add_edge("literature", "synthesis")
+    g.add_edge("synthesis", END)
     g.add_edge("close", END)
     return g

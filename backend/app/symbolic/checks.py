@@ -177,6 +177,171 @@ def approval_target_compliant(target: Any, ctx: Mapping[str, Any], params: Mappi
     return CheckResult(True, "Decision is allowed.")
 
 
+# ----------------------------------------------------------------------------- literature review
+# target: app.orchestration.literature_stage.ReviewSummary
+
+
+def included_papers_verified(review: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    bad = [p for p in review.included if not p["verified"]]
+    if bad:
+        return CheckResult(
+            False,
+            f"{len(bad)} included paper(s) have unverified metadata.",
+            {"unverified": [p["title"][:120] for p in bad]},
+        )
+    return CheckResult(
+        True,
+        f"All {len(review.included)} included papers resolve at Crossref or arXiv with a matching title.",
+    )
+
+
+def enough_papers_analysed(review: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    need = int(params.get("min_papers", 3))
+    have = review.analysed
+    if have < need:
+        return CheckResult(
+            False,
+            f"Only {have} paper(s) could be analysed; at least {need} are needed for a synthesis. "
+            "Broaden the search queries in the plan or add API keys for more sources.",
+            {"analysed": have, "required": need},
+        )
+    return CheckResult(True, f"{have} papers analysed (minimum {need}).", {"analysed": have})
+
+
+def quotes_verified(review: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    total, bad = review.quotes_total, review.quotes_unverified
+    if total == 0:
+        return CheckResult(False, "No quotes were extracted, so no evidence is available.", {"quotes": 0})
+    if bad:
+        return CheckResult(
+            False,
+            f"{bad} of {total} extracted quotes were not found verbatim in the papers; they are flagged "
+            "and excluded from the evidence.",
+            {"unverified": bad, "total": total},
+        )
+    return CheckResult(
+        True, f"All {total} extracted quotes were found verbatim in the papers.", {"total": total}
+    )
+
+
+def multiple_databases(review: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    used = sorted(review.databases_with_results)
+    if len(used) < 2:
+        return CheckResult(
+            False,
+            f"Results came from {len(used)} database(s) ({', '.join(used) or 'none'}); "
+            "a single source can bias "
+            "the review.",
+            {"databases": used},
+        )
+    return CheckResult(
+        True, f"Results came from {len(used)} databases: {', '.join(used)}.", {"databases": used}
+    )
+
+
+def full_text_coverage(review: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    n = len(review.included)
+    full = review.full_text
+    if n and full * 2 < n:
+        return CheckResult(
+            False,
+            f"Only {full} of {n} included papers had open-access full text; the rest were analysed from "
+            "abstracts.",
+            {"full_text": full, "included": n},
+        )
+    return CheckResult(
+        True, f"{full} of {n} included papers were analysed from full text.", {"full_text": full}
+    )
+
+
+# ----------------------------------------------------------------------------- synthesis
+# target: app.agents.synthesis.SynthesisDraft; ctx from synthesis.rule_context()
+
+
+def claims_cite_evidence(draft: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    known = set(ctx["evidence_papers"])
+    bad = [
+        i
+        for i, c in enumerate(draft.claims, start=1)
+        if not c.evidence or any(e.id not in known for e in c.evidence)
+    ]
+    if bad:
+        return CheckResult(
+            False,
+            f"Claim(s) {', '.join(map(str, bad))} cite no evidence or cite labels that do not exist.",
+            {"claims": bad},
+        )
+    return CheckResult(True, f"All {len(draft.claims)} claims cite existing evidence.")
+
+
+def consensus_needs_two_papers(draft: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    papers = ctx["evidence_papers"]
+    bad = [
+        i
+        for i, c in enumerate(draft.claims, start=1)
+        if c.claim_type == "consensus"
+        and len({papers[e.id] for e in c.evidence if e.stance == "supports" and e.id in papers}) < 2
+    ]
+    if bad:
+        return CheckResult(
+            False,
+            f"Consensus claim(s) {', '.join(map(str, bad))} are supported by fewer than "
+            "two different papers.",
+            {"claims": bad},
+        )
+    n = sum(c.claim_type == "consensus" for c in draft.claims)
+    return CheckResult(True, f"All {n} consensus claims are supported by at least two papers.")
+
+
+def contradiction_needs_both_sides(
+    draft: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]
+) -> CheckResult:
+    from app.agents.synthesis import two_sided
+
+    papers = ctx["evidence_papers"]
+    bad = []
+    for i, c in enumerate(draft.claims, start=1):
+        if c.claim_type != "contradiction":
+            continue
+        sup = {papers[e.id] for e in c.evidence if e.stance == "supports" and e.id in papers}
+        opp = {papers[e.id] for e in c.evidence if e.stance == "contradicts" and e.id in papers}
+        if not two_sided(sup, opp):
+            bad.append(i)
+    if bad:
+        return CheckResult(
+            False,
+            f"Contradiction claim(s) {', '.join(map(str, bad))} lack evidence on both sides "
+            "from different papers.",
+            {"claims": bad},
+        )
+    n = sum(c.claim_type == "contradiction" for c in draft.claims)
+    return CheckResult(True, f"All {n} contradiction claims cite both sides from different papers.")
+
+
+def sub_questions_addressed(draft: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    wanted = list(ctx.get("sub_question_ids", []))
+    covered = {sid for c in draft.claims for sid in c.sub_question_ids}
+    missing = [sid for sid in wanted if sid not in covered]
+    if missing:
+        return CheckResult(
+            False, f"No claim addresses sub-question(s) {', '.join(missing)}.", {"unaddressed": missing}
+        )
+    return CheckResult(True, f"Every sub-question ({len(wanted)}) is addressed by at least one claim.")
+
+
+def evidence_breadth(draft: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    papers = ctx["evidence_papers"]
+    used = {papers[e.id] for c in draft.claims for e in c.evidence if e.id in papers}
+    total = int(ctx.get("included_papers", 0))
+    if total and len(used) * 2 < total:
+        return CheckResult(
+            False,
+            f"Claims draw on {len(used)} of {total} included papers; most of the literature is unused.",
+            {"used": len(used), "included": total},
+        )
+    return CheckResult(True, f"Claims draw on {len(used)} of {total} included papers.", {"used": len(used)})
+
+
 CHECKS: dict[str, CheckFn] = {
     "objectives_covered_by_stages": objectives_covered_by_stages,
     "objective_references_valid": objective_references_valid,
@@ -187,4 +352,14 @@ CHECKS: dict[str, CheckFn] = {
     "resources_fit_research_type": resources_fit_research_type,
     "risks_and_outcomes_present": risks_and_outcomes_present,
     "approval_target_compliant": approval_target_compliant,
+    "included_papers_verified": included_papers_verified,
+    "enough_papers_analysed": enough_papers_analysed,
+    "quotes_verified": quotes_verified,
+    "multiple_databases": multiple_databases,
+    "full_text_coverage": full_text_coverage,
+    "claims_cite_evidence": claims_cite_evidence,
+    "consensus_needs_two_papers": consensus_needs_two_papers,
+    "contradiction_needs_both_sides": contradiction_needs_both_sides,
+    "sub_questions_addressed": sub_questions_addressed,
+    "evidence_breadth": evidence_breadth,
 }

@@ -91,3 +91,20 @@ stored in `app/rag/calibration.json`. Every response reports the method version,
 API: `GET /v1/kb/status`, `POST /v1/kb/search`, `POST /v1/kb/ask`, `GET /v1/kb/history[/{id}]`
 (see API_DOCUMENTATION.md). UI: `/knowledge` (ask, evidence, confidence breakdown, history, sources).
 The Coding and Experiment Design agents (Phase 6) will call the same `KnowledgeService`.
+
+## 7. Corpus B — literature evidence index (Phase 4)
+
+Same machinery as the software KB (bge-small embeddings, `halfvec(384)` + HNSW, weighted `tsvector`, RRF
+fusion), separate tables and scope:
+
+| | Corpus A (software KB) | Corpus B (literature) |
+|---|---|---|
+| Tables | `kb_sources/kb_documents/kb_chunks` | `papers/paper_chunks`, linked per project by `project_papers` |
+| Scope | Global, curated, read-only for users | One project's **included** papers (`paper_hybrid_search(project, …)`) |
+| Visibility | All signed-in users | Only users who own a project linked to the paper (RLS), so the shared cache never reveals what others research |
+| Chunking | Structure-aware Markdown/MyST/reST | PDF text blocks (PyMuPDF) grouped to ~1,200 characters, section headings detected, references/acknowledgements dropped; the abstract is chunk 0 |
+| Citable unit | Passage | `evidence_items`: a verified quote (or retrieved passage) with paper, page and character span |
+
+Used by the Literature agent (passages most similar to the question per paper), the Synthesis agent
+(passages per sub-question) and the "Search these papers" box on the Literature tab
+(`POST /v1/projects/{id}/evidence/search`). No reranker is applied in Corpus B yet; ranking is RRF.

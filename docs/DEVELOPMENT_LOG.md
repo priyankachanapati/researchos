@@ -173,3 +173,44 @@ Local stack, real `GROQ_API_KEY` and `GEMINI_API_KEY`, driven from the browser.
   "no key" tests). Test settings now ignore `.env`.
 - The plan tab opened on the newest version even when it was rejected; it now opens on the version
   awaiting a decision, else the approved one.
+
+## 2026-12-23 — Phase 4 (Literature analysis and synthesis)
+
+**Built:** see IMPLEMENTATION_PLAN.md (Phase 4), AGENT_ARCHITECTURE.md and RAG_ARCHITECTURE.md §7.
+
+**Dependencies added (approved in §19):** `pymupdf` (AGPL; acceptable for this academic open-source
+project). **External services added:** DataCite REST API for DOIs not registered at Crossref (free, no
+key) — an extension of the approved "DOI verification" step, added after the live run below.
+
+**Live run (real arXiv, Semantic Scholar, OpenAlex, Crossref; Groq), continued from approved plan v2**
+
+| Measure | Result |
+|---|---|
+| Searches | 18 (6 queries × 3 databases); 12 succeeded, 6 Semantic Scholar requests refused (429, no API key), logged |
+| Candidates | 73 unique after merging |
+| Included | 8 verified papers (5 via arXiv, 3 via Crossref), all with open-access full text (6–18 pages) |
+| Passages indexed | 344 |
+| Quotes | 43 extracted, **43/43 found verbatim** |
+| LIT rules | all passed |
+| Synthesis | 7 claims: 3 consensus (2–3 papers each), 1 contradiction (both sides, different papers), 3 findings; first draft passed SYN-001…003; SYN-004 warned that sub-question Q2 was not addressed |
+| Model use | 9 calls, all Groq `openai/gpt-oss-120b`, 25,185 input + 18,380 output tokens |
+| Duration | 5 min 49 s (search ~1.5 min, analyses 3–36 s each as Groq throttled) |
+
+**Issues found in the live run and fixed**
+- Zenodo DOIs (`10.5281/…`) are registered at DataCite, not Crossref, so real records were rejected as
+  "DOI not found". Verification now falls back to DataCite and excludes records typed as datasets or
+  software ("registered at DataCite as Software, not a paper").
+- Analyses and syntheses recorded the provider *chain* as their model; they now record the model that
+  actually answered.
+- The same sentence extracted as both a finding and a limitation appeared twice as evidence; evidence is
+  now deduplicated per paper before synthesis.
+- bge-small similarities cluster (0.81–0.88), so whole-percent "relevance" looked identical; the UI now
+  shows the cosine similarity with three decimals.
+- pgvector's `<=>` operator lives in the `extensions` schema; raw SQL outside the search function now
+  qualifies it (`operator(extensions.<=>)`).
+
+**Known limitations (not fixed in this phase)**
+- One included paper was in Indonesian; there is no language filter yet.
+- Without a Semantic Scholar key, a third of searches are lost to rate limits.
+- Free-model synthesis quality is reasonable but claims still need human review; Phase 5's gap selection
+  is the next human checkpoint.

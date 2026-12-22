@@ -17,6 +17,7 @@ dependencies = [
   "langgraph-checkpoint-postgres>=3.3.0",
   "groq>=1.7.0",
   "google-genai>=3.12.0",
+  "pymupdf>=2.3",
 ]
 
 [dependency-groups]
@@ -40,6 +41,8 @@ asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
 markers = ["db: requires the test Postgres database (TEST_DATABASE_URL)"]
+# PyMuPDF's SWIG bindings warn at import on Python 3.12 (third-party, harmless)
+filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
 
 [tool.ruff]
 line-length = 110

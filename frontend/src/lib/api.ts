@@ -454,8 +454,11 @@ const enc = encodeURIComponent;
 export const workflowApi = {
   capabilities: (t: TokenGetter) => apiFetch<Capabilities>("/v1/system/capabilities", t),
   rules: (t: TokenGetter) => apiFetch<Rule[]>("/v1/rules", t),
-  startRun: (t: TokenGetter, projectId: string) =>
-    apiFetch<Run>(`/v1/projects/${enc(projectId)}/runs`, t, { method: "POST" }),
+  startRun: (t: TokenGetter, projectId: string, startFrom: StartFrom = "auto") =>
+    apiFetch<Run>(`/v1/projects/${enc(projectId)}/runs`, t, {
+      method: "POST",
+      body: JSON.stringify({ start_from: startFrom }),
+    }),
   listRuns: (t: TokenGetter, projectId: string) => apiFetch<Run[]>(`/v1/projects/${enc(projectId)}/runs`, t),
   runDetail: (t: TokenGetter, runId: string) => apiFetch<RunDetail>(`/v1/runs/${enc(runId)}`, t),
   cancelRun: (t: TokenGetter, runId: string) => apiFetch<Run>(`/v1/runs/${enc(runId)}/cancel`, t, { method: "POST" }),
@@ -474,4 +477,159 @@ export const workflowApi = {
 
 export function isActiveRun(run: Pick<Run, "status"> | null | undefined): boolean {
   return Boolean(run && ACTIVE_RUN_STATUSES.includes(run.status));
+}
+
+// ----------------------------------------------------------------------------- literature (Phase 4)
+
+export type StartFrom = "auto" | "planning" | "literature";
+
+export interface PaperMeta {
+  id: string;
+  title: string;
+  authors: { name: string }[];
+  year: number | null;
+  venue: string | null;
+  doi: string | null;
+  arxiv_id: string | null;
+  url: string | null;
+  open_access: boolean;
+  license: string | null;
+  citation_count: number | null;
+  sources: string[];
+  metadata_verified: boolean;
+  verification: { method?: string; matched_title?: string | null; similarity?: number | null; detail?: string | null };
+  fulltext_status: "pending" | "full_text" | "abstract_only" | "failed";
+  page_count: number | null;
+}
+
+export interface QuotedItem {
+  statement: string;
+  quote: string;
+  verified: boolean;
+  evidence_id: string;
+  page: number | null;
+  stated_by_authors?: boolean;
+}
+
+export interface PaperAnalysis {
+  id: string;
+  status: "ok" | "failed";
+  methodology: string | null;
+  findings: QuotedItem[];
+  limitations: QuotedItem[];
+  conclusions: string | null;
+  relevance_note: string | null;
+  based_on: "abstract" | "full_text";
+  model: string | null;
+  error: string | null;
+}
+
+export interface ProjectPaper {
+  paper: PaperMeta;
+  relevance: number;
+  rank: number;
+  included: boolean;
+  inclusion_reason: string;
+  found_by: { source: string; query: string }[];
+  analysis: PaperAnalysis | null;
+}
+
+export interface SearchLog {
+  source: string;
+  query: string;
+  status: "ok" | "error" | "skipped";
+  result_count: number;
+  error: string | null;
+  latency_ms: number | null;
+}
+
+export interface LiteratureReview {
+  run_id: string | null;
+  papers: ProjectPaper[];
+  searches: SearchLog[];
+  evaluations: RuleEvaluation[];
+}
+
+export type ClaimType = "consensus" | "contradiction" | "common_approach" | "finding";
+
+export interface ClaimEvidence {
+  id: string;
+  paper_id: string;
+  paper_title: string;
+  paper_ref: string;
+  kind: string;
+  quote: string;
+  page: number | null;
+  verified: boolean;
+  url: string | null;
+  stance: "supports" | "contradicts";
+}
+
+export interface SynthesisClaim {
+  id: string;
+  position: number;
+  text: string;
+  claim_type: ClaimType;
+  proposed_type: ClaimType;
+  sub_question_ids: string[];
+  evidence: ClaimEvidence[];
+}
+
+export interface SynthesisSummary {
+  id: string;
+  project_id: string;
+  run_id: string | null;
+  version: number;
+  content: {
+    overview: string;
+    themes: { title: string; summary: string }[];
+    open_questions: string[];
+    actions: { claim: number; action: string; from?: string; to?: string; reason?: string; labels?: string[]; text?: string }[];
+    repairs: string[][];
+    evidence_count: number;
+  };
+  rules_passed: boolean;
+  model: string | null;
+  created_at: string;
+}
+
+export interface SynthesisDetail {
+  synthesis: SynthesisSummary;
+  claims: SynthesisClaim[];
+  evaluations: RuleEvaluation[];
+}
+
+export interface EvidencePassage {
+  chunk_id: number;
+  paper_id: string;
+  paper_title: string;
+  paper_ref: string;
+  section: string;
+  page: number | null;
+  content: string;
+  url: string | null;
+  semantic_similarity: number | null;
+  keyword_rank: number | null;
+  rrf_score: number;
+}
+
+export const literatureApi = {
+  review: (t: TokenGetter, projectId: string) =>
+    apiFetch<LiteratureReview>(`/v1/projects/${enc(projectId)}/literature`, t),
+  abstract: (t: TokenGetter, projectId: string, paperId: string) =>
+    apiFetch<{ abstract: string | null }>(`/v1/projects/${enc(projectId)}/papers/${enc(paperId)}/abstract`, t),
+  syntheses: (t: TokenGetter, projectId: string) =>
+    apiFetch<SynthesisSummary[]>(`/v1/projects/${enc(projectId)}/syntheses`, t),
+  synthesis: (t: TokenGetter, synthesisId: string) => apiFetch<SynthesisDetail>(`/v1/syntheses/${enc(synthesisId)}`, t),
+  searchEvidence: (t: TokenGetter, projectId: string, query: string, topK = 8) =>
+    apiFetch<EvidencePassage[]>(`/v1/projects/${enc(projectId)}/evidence/search`, t, {
+      method: "POST",
+      body: JSON.stringify({ query, top_k: topK }),
+    }),
+};
+
+export function paperLink(p: Pick<PaperMeta, "doi" | "arxiv_id" | "url">): string | null {
+  if (p.doi) return `https://doi.org/${p.doi}`;
+  if (p.arxiv_id) return `https://arxiv.org/abs/${p.arxiv_id}`;
+  return p.url;
 }

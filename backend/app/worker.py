@@ -17,6 +17,7 @@ import socket
 from app.core.config import get_settings
 from app.db.session import Database, create_engine
 from app.orchestration import jobs
+from app.orchestration.literature_stage import build_toolkit, http_client
 from app.orchestration.runner import WorkflowRunner, checkpoint_dsn, llm_from_settings
 
 logger = logging.getLogger("researchos.worker")
@@ -39,9 +40,15 @@ async def main() -> None:
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
 
-    async with WorkflowRunner.open(
-        db, checkpoint_dsn(settings.database_url.get_secret_value()), llm=llm
-    ) as runner:
+    async with (
+        http_client(settings.scholarly_contact_email) as client,
+        WorkflowRunner.open(
+            db,
+            checkpoint_dsn(settings.database_url.get_secret_value()),
+            llm=llm,
+            literature=build_toolkit(settings, client),
+        ) as runner,
+    ):
         logger.info("worker %s ready (model: %s)", worker_id, getattr(llm, "model", "none"))
         while not stop.is_set():
             reclaimed = await jobs.reclaim_stale(db)
