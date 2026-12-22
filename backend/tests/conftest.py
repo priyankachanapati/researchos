@@ -164,6 +164,7 @@ def _settings(
     webhook_secret: str | None = WEBHOOK_SECRET,
 ) -> Settings:
     return Settings(
+        _env_file=None,  # hermetic: never read the developer's backend/.env (real keys)
         environment="test",
         database_url=database_url,  # type: ignore[arg-type]
         clerk_issuer=ISSUER,

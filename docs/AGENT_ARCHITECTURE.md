@@ -67,7 +67,7 @@ checkpoint stays small and all content is queryable and auditable.
 | Order | Provider | Default model | Structured output |
 |---|---|---|---|
 | 1 (primary) | Groq | `openai/gpt-oss-120b` (`LLM_PRIMARY_MODEL`) | `json_schema`, strict mode |
-| 2 (fallback) | Google Gemini | `gemini-3.8-flash` (`LLM_FALLBACK_MODEL`) | `response_json_schema` |
+| 2 (fallback) | Google Gemini | `gemini-3.5-flash-lite` (`LLM_FALLBACK_MODEL`) | `response_json_schema` |
 
 - The Pydantic schema is converted to a self-contained JSON Schema (refs inlined, all fields
   required, closed objects for Groq strict mode); length limits are enforced afterwards by Pydantic.

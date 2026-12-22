@@ -292,12 +292,15 @@ def make_meter(
                 agent=rec.agent,
                 type="llm.call",
                 stage=stage,
-                message=f"{rec.model} · {rec.purpose.replace('_', ' ')} · {rec.status}"
+                message=f"{rec.provider}/{rec.model} · {rec.purpose.replace('_', ' ')} · {rec.status}"
                 + (f" · {tokens:,} tokens" if tokens else "")
+                + (f" · {rec.error.split(':', 1)[0]}" if rec.error else "")
                 + f" · {rec.latency_ms / 1000:.1f} s",
                 payload={
+                    "provider": rec.provider,
                     "model": rec.model,
                     "status": rec.status,
+                    "error": rec.error,
                     "input_tokens": rec.input_tokens,
                     "output_tokens": rec.output_tokens,
                     "latency_ms": rec.latency_ms,

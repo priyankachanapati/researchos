@@ -245,7 +245,14 @@ class GeminiProvider:
     name = "gemini"
 
     def __init__(
-        self, *, api_key: str, model: str, timeout_s: float, max_output_tokens: int, client: Any = None
+        self,
+        *,
+        api_key: str,
+        model: str,
+        timeout_s: float,
+        max_output_tokens: int,
+        thinking_level: str | None = None,
+        client: Any = None,
     ) -> None:
         if client is None:
             from google import genai
@@ -257,6 +264,7 @@ class GeminiProvider:
         self._client = client
         self.model = model
         self._max_tokens = max_output_tokens
+        self._thinking = thinking_level
 
     async def generate_json(self, *, system: str, user: str, schema: type[BaseModel]) -> ProviderReply:
         from google.genai import errors, types
@@ -267,6 +275,10 @@ class GeminiProvider:
             response_json_schema=provider_schema(schema, closed_objects=False),
             max_output_tokens=self._max_tokens,
             temperature=0.2,
+            # Lower thinking keeps the fallback fast; long default thinking ran into server deadlines.
+            thinking_config=(
+                types.ThinkingConfig(thinking_level=self._thinking.upper()) if self._thinking else None
+            ),
         )
         try:
             resp = await self._client.aio.models.generate_content(
@@ -389,6 +401,7 @@ def llm_from_keys(
     timeout_s: float,
     max_output_tokens: int,
     reasoning_effort: str | None,
+    fallback_thinking: str | None = None,
 ) -> FallbackLLM | None:
     providers: list[Provider] = []
     if groq_api_key:

@@ -134,7 +134,7 @@ This deviates from the approved architecture (§19 named Claude) at the user's e
 - Dependencies: added `groq` 1.7 and `google-genai` 3.12; removed `anthropic`.
 
 **Defaults chosen from the providers' docs (2026-12):** Groq lists strict structured outputs for the
-`openai/gpt-oss` models; Gemini lists `gemini-3.8-flash` as its current stable Flash model. Free-tier
+`openai/gpt-oss` models; Gemini lists `gemini-3.5-flash-lite` as its current stable Flash model. Free-tier
 quotas change often; both models are configurable.
 
 **Issue found by the new tests:** the schema cleaner removed JSON Schema keywords such as `title`
@@ -145,3 +145,31 @@ Property names are now never filtered.
 design; the symbolic rules and quote verification limit the damage (non-compliant plans cannot be
 approved, unverifiable quotes are flagged). Gemini's free tier may use prompts to improve Google's
 products; avoid confidential research questions on it.
+
+## 2026-12-23 — Live verification with real providers
+
+Local stack, real `GROQ_API_KEY` and `GEMINI_API_KEY`, driven from the browser.
+
+| Check | Result |
+|---|---|
+| Planning run, Groq `openai/gpt-oss-120b` | Plan v1 in 6.2 s (5,032 tokens), 8/8 rules passed |
+| Request changes (switch to the Postgres/pgvector stack, StackAPI is a library not a dataset, replace FEVER) | Plan v2 in 4.4 s, all three points applied, 8/8 rules passed |
+| Approve | Run completed through Planning; project paused at planning |
+| KB question (pgvector cosine distance and indexes), Groq | Answered in 3.4 s; 100% of the text cited, 100% of quotes verified; confidence High |
+| Forced fallback (worker started with a non-existent Groq model) | Attempt 1: Groq 404 → Gemini 503 (overloaded) → retry scheduled. Attempt 2: Groq 404 → Gemini 3.5 Flash-Lite plan in 6.9 s, all checks passed |
+| Reject | Plan v3 rejected with a reason, run closed, approved v2 untouched |
+| Secrets | No key in any log, the database error records or git |
+
+**Findings and fixes**
+- Free-model quality: plan v1 listed "StackAPI" (a client library) as a dataset and FEVER as a
+  faithfulness metric. The rules cannot catch factual errors like these; the human checkpoint did.
+- `gemini-3.8-flash` was unreliable on the free tier during testing (2 of 5 calls succeeded: 503 high
+  demand, 504 deadline, ~35 s otherwise). `gemini-3.5-flash-lite` answered 3 of 3 probes in 0.7–9 s
+  and produced schema-valid plans, so it is now the default fallback (`LLM_FALLBACK_MODEL` to change).
+  Gemini thinking is set to `low` by default (`LLM_FALLBACK_THINKING`).
+- The `llm.call` event now names the provider and the failure kind, so fallbacks are visible in the
+  activity log.
+- Tests read the developer's `backend/.env`, so real keys leaked into test settings (and broke the
+  "no key" tests). Test settings now ignore `.env`.
+- The plan tab opened on the newest version even when it was rejected; it now opens on the version
+  awaiting a decision, else the approved one.

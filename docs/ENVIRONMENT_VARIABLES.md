@@ -32,8 +32,9 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `GROQ_API_KEY` | for KB answers and agents (primary) | Groq key (`gsk_…`). |
 | `GEMINI_API_KEY` | fallback | Google AI Studio key (`AIza…`). Used when Groq fails or is rate-limited; also works alone. Without either key, `/v1/kb/ask` returns evidence only (`retrieval_only`) and starting a research run returns 503 (the UI explains why). |
 | `LLM_PRIMARY_MODEL` | no | Groq model, default `openai/gpt-oss-120b` (strict JSON-schema outputs) |
-| `LLM_FALLBACK_MODEL` | no | Gemini model, default `gemini-3.8-flash` |
+| `LLM_FALLBACK_MODEL` | no | Gemini model, default `gemini-3.5-flash-lite` |
 | `LLM_REASONING_EFFORT` | no | `low` \| `medium` (default) \| `high`; Groq gpt-oss models only |
+| `LLM_FALLBACK_THINKING` | no | Gemini thinking level: `none` \| `minimal` \| `low` (default) \| `medium` \| `high` |
 | `LLM_TIMEOUT_S` | no | Per-request timeout, default 120 |
 | `LLM_MAX_OUTPUT_TOKENS` | no | Default 8192 |
 | `CLERK_WEBHOOK_SIGNING_SECRET` | for user sync | Svix secret (`whsec_…`) of the Clerk webhook endpoint; the endpoint returns 503 when unset |

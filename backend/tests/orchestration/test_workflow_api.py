@@ -21,6 +21,7 @@ def _settings(api_key: str | None):  # type: ignore[no-untyped-def]
     from app.core.config import Settings
 
     return Settings(
+        _env_file=None,  # hermetic: never read the developer's backend/.env (real keys)
         environment="test",
         database_url="postgresql+psycopg://unused@localhost/none",  # type: ignore[arg-type]
         clerk_issuer=ISSUER,

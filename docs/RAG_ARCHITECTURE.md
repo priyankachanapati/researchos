@@ -71,7 +71,7 @@ stored in `app/rag/calibration.json`. Every response reports the method version,
 ## 5. Grounded generation and citation validation (`generation.py`)
 
 - Models: the shared provider chain (Groq `openai/gpt-oss-120b`, falling back to Gemini
-  `gemini-3.8-flash`; see AGENT_ARCHITECTURE.md → LLM providers).
+  `gemini-3.5-flash-lite`; see AGENT_ARCHITECTURE.md → LLM providers).
 - Passages are sent as numbered `<passage>` blocks followed by the question. The reply must match the
   `GroundedAnswer` JSON schema: answer segments, each with citations of the form *(passage number,
   verbatim quote)*. Neither provider has a native citation feature, so the quote is the citation.

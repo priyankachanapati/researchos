@@ -137,13 +137,17 @@ async def test_auth_failures_everywhere_are_permanent() -> None:
 
 
 def test_build_llm_from_settings() -> None:
-    base: dict[str, Any] = {"database_url": "postgresql+psycopg://u@h/d", "clerk_issuer": "https://x"}
+    base: dict[str, Any] = {
+        "_env_file": None,
+        "database_url": "postgresql+psycopg://u@h/d",
+        "clerk_issuer": "https://x",
+    }
     assert build_llm(Settings(**base)) is None
     only_gemini = build_llm(Settings(**base, gemini_api_key="g"))
     assert only_gemini is not None and [p.name for p in only_gemini.providers] == ["gemini"]
     both = build_llm(Settings(**base, groq_api_key="k", gemini_api_key="g"))
     assert both is not None and [p.name for p in both.providers] == ["groq", "gemini"]
-    assert both.model == "groq/openai/gpt-oss-120b → gemini/gemini-3.8-flash"
+    assert both.model == "groq/openai/gpt-oss-120b → gemini/gemini-3.5-flash-lite"
 
 
 # ----------------------------------------------------------------------------- Groq adapter
@@ -244,7 +248,7 @@ def _gemini(result: Any) -> tuple[GeminiProvider, FakeGeminiModels]:
     fake = FakeGeminiModels(result)
     client = SimpleNamespace(aio=SimpleNamespace(models=fake))
     return GeminiProvider(
-        api_key="g", model="gemini-3.8-flash", timeout_s=10, max_output_tokens=4096, client=client
+        api_key="g", model="gemini-3.5-flash-lite", timeout_s=10, max_output_tokens=4096, client=client
     ), fake
 
 
@@ -253,7 +257,7 @@ def _gemini_response(text: str, finish: str = "STOP") -> Any:
         text=text,
         candidates=[SimpleNamespace(finish_reason=finish)],
         usage_metadata=SimpleNamespace(prompt_token_count=90, candidates_token_count=30),
-        model_version="gemini-3.8-flash",
+        model_version="gemini-3.5-flash-lite",
         response_id="r-9",
     )
 
@@ -261,7 +265,7 @@ def _gemini_response(text: str, finish: str = "STOP") -> Any:
 async def test_gemini_request_uses_json_schema() -> None:
     provider, fake = _gemini(_gemini_response(GOOD))
     reply = await provider.generate_json(system="sys", user="usr", schema=Payload)
-    assert reply.output_tokens == 30 and reply.model == "gemini-3.8-flash"
+    assert reply.output_tokens == 30 and reply.model == "gemini-3.5-flash-lite"
     config = fake.kwargs["config"]
     assert config.response_mime_type == "application/json" and config.system_instruction == "sys"
     assert config.response_json_schema["required"] == ["title", "items", "note"]

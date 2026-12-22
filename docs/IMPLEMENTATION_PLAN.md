@@ -8,7 +8,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 0. Foundations | Monorepo, git, docs, core migrations + RLS, Clerk in Next.js, FastAPI Clerk JWT verification, CI, authz tests | ✅ 2026-12-22 |
 | 1. Design system & shell | shadcn/ui theme, landing, app shell, dashboard, project creation/list/detail UI, component tests | ✅ 2026-12-22 (browser-verified) |
 | 2. Software KB RAG | Ingestion, chunking, embeddings (pgvector), hybrid search, reranker, confidence + refusal, "Ask the KB" | ✅ 2026-12-22 (answer generation awaits an API key) |
-| 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events (polled), approvals, rule engine, LLM metering, Planning agent | ✅ 2026-12-22 (live agent run awaits an API key) |
+| 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events (polled), approvals, rule engine, LLM metering, Planning agent | ✅ 2026-12-23 (live-verified with Groq + Gemini) |
 | 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ⏳ |
 | 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ⏳ |
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ⏳ |
@@ -107,8 +107,9 @@ There are no placeholder metrics, testimonials or navigation links to unbuilt pa
 **Verification:** backend 115 tests (33 new, including crash recovery and resume in a fresh process),
 frontend 50 tests (12 new); lint, strict type-checks and production build pass. Browser-checked
 without an API key: the workspace shows agents disabled with the reason, and the plan, activity and
-approvals pages show their empty states. **Not yet verified:** a run against the real providers
-(needs `GROQ_API_KEY` / `GEMINI_API_KEY`); the full flow is covered by tests with a scripted model.
+approvals pages show their empty states. **Live verification (2026-12-23, real Groq and Gemini keys):** draft → request changes →
+revised draft → approve, completed in the browser; a forced Groq failure fell back to Gemini; a KB
+answer was generated with 100% verified quote citations. Details in DEVELOPMENT_LOG.md.
 
 **Deviation from the proposal:** live events use authenticated API polling (1.5 s while a run is
 active) instead of Supabase Realtime. See DEVELOPMENT_LOG.md.

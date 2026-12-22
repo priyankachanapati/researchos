@@ -32,7 +32,10 @@ function PlanBody({ project, latestRun }: { project: Project; latestRun: Run | u
   const drafting = latestRun?.status === "queued" || latestRun?.status === "running";
   const plans = useProjectPlans(project.id, drafting);
   const [chosen, setChosen] = useState<string | null>(null);
-  const selectedId = chosen ?? plans.data?.[0]?.id ?? null;
+  // Default view: the plan awaiting a decision, else the approved plan, else the newest version.
+  const preferred =
+    plans.data?.find((p) => p.status === "pending_approval") ?? plans.data?.find((p) => p.status === "approved") ?? plans.data?.[0];
+  const selectedId = chosen ?? preferred?.id ?? null;
   const detail = usePlanDetail(selectedId);
 
   if (plans.isError) return <ErrorState error={plans.error} onRetry={() => void plans.refetch()} />;

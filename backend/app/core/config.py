@@ -48,8 +48,10 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
     llm_primary_model: str = "openai/gpt-oss-120b"  # Groq; strict JSON-schema outputs
-    llm_fallback_model: str = "gemini-3.8-flash"  # Gemini
+    llm_fallback_model: str = "gemini-3.5-flash-lite"  # Gemini
     llm_reasoning_effort: Literal["low", "medium", "high"] = "medium"  # Groq gpt-oss models only
+    # Gemini thinking level; "none" sends no thinking config (model default, slower).
+    llm_fallback_thinking: Literal["none", "minimal", "low", "medium", "high"] = "low"
     llm_timeout_s: float = Field(default=120.0, gt=0, le=600)
     llm_max_output_tokens: int = Field(default=8192, ge=1024, le=65536)
 
@@ -86,4 +88,7 @@ def build_llm(settings: Settings) -> "FallbackLLM | None":
         timeout_s=settings.llm_timeout_s,
         max_output_tokens=settings.llm_max_output_tokens,
         reasoning_effort=settings.llm_reasoning_effort,
+        fallback_thinking=(
+            None if settings.llm_fallback_thinking == "none" else settings.llm_fallback_thinking
+        ),
     )
