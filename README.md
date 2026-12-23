@@ -14,7 +14,7 @@ with evidence-grounded RAG, neuro-symbolic validation, energy awareness and huma
 > Synthesis** agents (verified papers, verbatim-checked quotes, evidence-linked claims), and **Gap
 > Identification** with rule-assigned, search-bounded gap types and a human gap-selection checkpoint, and
 > **Experiment Design + Coding** with static safety checks and execution in isolated E2B sandboxes.
-> Everything is tested; Phases 0–5 and the design stage are live-verified.
+> Everything is tested; Phases 0–6 are live-verified, including a real E2B experiment run.
 > Grounded KB answers and live agent runs need `GROQ_API_KEY` (primary) and/or `GEMINI_API_KEY` (fallback)
 > in `backend/.env`; without them the UI says so. Results analysis and reports arrive in Phases 7–9.
 > See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
