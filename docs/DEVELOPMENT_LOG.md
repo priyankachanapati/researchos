@@ -407,3 +407,18 @@ passed all REP rules with 8 references. PDF (5 pages) and DOCX exported in 1.7 s
   it now states the actual review status.
 
 Report v1 stays at the final review: it predates these fixes.
+
+**Revisions at the final review (live):**
+- v2 (feedback: remove internal labels, label adjusted p-values correctly, attribute only from evidence,
+  mention TF-IDF): all four fixed; all REP rules passed on the first draft. Reading it found three
+  statements the rules cannot check: [P8] still overstated (kept from v1), a "no significant gain"
+  finding credited to [P5] that belongs to [P1], and "a single CPU core", which is not in the record.
+- v3 (targeted feedback on those three): exactly related work, methodology and discussion changed; the
+  other six sections are identical to v2; all REP rules pass.
+
+**Observations:**
+- Attribution errors (a sentence not entailed by its cited paper's evidence) and qualitative
+  embellishments pass every REP rule; they need an evidence-entailment check (planned with Phase 9's
+  inconsistency detection).
+- With per-paper evidence in the prompt, report requests exceed Groq's free-tier request size (HTTP 413)
+  and every report is written by the Gemini fallback.
