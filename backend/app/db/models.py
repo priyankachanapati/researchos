@@ -426,6 +426,7 @@ class LiteratureSearch(Base):
     source: Mapped[str] = mapped_column(Text)
     query: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text)
+    purpose: Mapped[str] = mapped_column(Text, server_default="review")
     result_count: Mapped[int] = mapped_column(Integer, server_default="0")
     error: Mapped[str | None] = mapped_column(Text)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
@@ -506,3 +507,54 @@ class ClaimEvidence(Base):
     evidence_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     owner_id: Mapped[str] = mapped_column(Text)
     stance: Mapped[str] = mapped_column(Text)
+
+
+# ----------------------------------------------------------------------------- Phase 5: gaps
+
+
+class GapSet(Base):
+    __tablename__ = "gap_sets"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=FetchedValue())
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    owner_id: Mapped[str] = mapped_column(Text)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    synthesis_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default="pending_selection")
+    selected_gap_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    revision_feedback: Mapped[str | None] = mapped_column(Text)
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    rules_passed: Mapped[bool] = mapped_column()
+    model: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ResearchGap(Base):
+    __tablename__ = "research_gaps"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=FetchedValue())
+    gap_set_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    owner_id: Mapped[str] = mapped_column(Text)
+    position: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    rationale: Mapped[str] = mapped_column(Text)
+    gap_type: Mapped[str] = mapped_column(Text)
+    proposed_type: Mapped[str] = mapped_column(Text)
+    type_reason: Mapped[str] = mapped_column(Text)
+    sub_question_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    recency: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    novelty_search: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    addressed_by: Mapped[int] = mapped_column(Integer, server_default="0")
+
+
+class GapEvidence(Base):
+    __tablename__ = "gap_evidence"
+
+    gap_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    evidence_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(Text)
+    role: Mapped[str] = mapped_column(Text)

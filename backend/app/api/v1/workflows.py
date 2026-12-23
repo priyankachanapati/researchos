@@ -268,6 +268,7 @@ async def decide(
             decision=body.decision,
             feedback=body.feedback,
             edited_plan=body.edited_plan,
+            selected_gap_id=body.selected_gap_id,
         )
     except WorkflowError as exc:
         raise _http(exc) from None

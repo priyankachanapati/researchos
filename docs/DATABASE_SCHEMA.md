@@ -112,3 +112,14 @@ rrf_k)` is SECURITY INVOKER and searches only the project's included papers.
 **Access:** SELECT-only grants to `authenticated` with owner policies; `papers` and `paper_chunks` are
 visible only through a `project_papers` link owned by the user. Writes come from the worker
 (`service_role`). Audit triggers on `syntheses` and `project_papers`.
+
+## Implemented (migration `20261223000500_gaps`)
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `gap_sets` | Versioned Gap-agent output | Unique `(project_id, version)`; status pending_selection / selected / superseded / rejected; `selected_gap_id`; `revision_feedback`; content (summary, rule actions, repairs) |
+| `research_gaps` | Gaps of a set | `gap_type` (author_reported / inferred / candidate / no_prior_work_found) assigned by rules, `proposed_type`, `type_reason`; `recency` and `novelty_search` jsonb (queries, sources ok/failed, date, judged results); `addressed_by` |
+| `gap_evidence` | Gap ↔ evidence links | role supports / counter |
+
+`literature_searches.purpose` distinguishes the review (`review`) from targeted gap checks (`gap_check`).
+SELECT-only grants with owner policies; audit trigger on `gap_sets`.

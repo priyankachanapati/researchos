@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 4): 168 backend + 57 frontend tests, all passing
+## Current suites (through Phase 5): 189 backend + 64 frontend tests, all passing
 
 | Suite | What it proves |
 |---|---|
@@ -42,6 +42,8 @@ issues.
 | `test_llm_providers.py` | Provider chain without network: JSON-schema conversion (refs inlined, property names preserved, closed objects), Groq strict request shape, Groq and Gemini error classification (429, 5xx, auth, schema-invalid, timeout, safety block), fallback on every Groq failure kind, schema-invalid output falls back, retryable vs permanent when all fail, settings → chain. |
 | `test_literature_units.py` | No network: arXiv Atom / Semantic Scholar / OpenAlex parsing (mocked HTTP), retry on 429, no personal data sent, DOI/arXiv normalisation, merge and dedupe, Crossref/DataCite/arXiv verification (title match, mismatch, DataCite software excluded), SSRF guard (http, credentials, private/loopback/link-local/IPv6, unsafe redirect), size cap and non-PDF rejection, PDF extraction (sections, pages, references dropped), quote location, quote verification and limitation downgrade, SYN rules and deterministic fixes. |
 | `orchestration/test_literature_flow.py` | Real Postgres + graph with fake databases, fake verifier, generated PDFs and a scripted model: search log (3 × 3), unverifiable paper excluded with reason, full text vs abstract fallback, references not indexed, paraphrased quote flagged (LIT-003), synthesis repair rounds then reclassification and removal recorded, claims linked only to verified evidence, continue from approved plan (no re-planning, synthesis v2), too few papers stops the run (LIT-002), source outage logged not fatal, analysis failures recorded, HTTP API, and **another user cannot see cached papers, passages or evidence (RLS)**. |
+| `test_gap_units.py` | Gap taxonomy on 10 evidence/search combinations (incl. partly related work → candidate) (incl. same paper twice ≠ recurrence, one database → candidate only, judgement unavailable → inferred), taxonomy rules reject unsupported labels, novelty wording blocked then removed, uncited gaps dropped, gap-selection rule. |
+| `orchestration/test_gaps_flow.py` | Real Postgres + graph: gap set with repair rounds and recorded fixes, rule-assigned types (author-reported, search-bounded no-prior-work, inferred), logged targeted searches, per-gap rule trace, selection completes the run; addressing work found → no strong label; partly related work → candidate; unavailable judgement → no search-bounded label; revise → v2 with feedback, reject → run closed with review kept; start from synthesis (no re-planning or re-reading); RLS hides gaps from other users. |
 | `test_schema_alignment.py` | ORM models match migrations; every public table has RLS enabled. |
 | `frontend/src/lib/__tests__/validation-format.test.ts` | zod limits equal the API's, trimming, relative time, audit descriptions derived only from diffs, list query strings. |
 | `frontend/src/components/research/__tests__/display.test.tsx` | Status badge, pipeline rail (not started / current / literature-only), activity timeline, stat cards show API counts verbatim. |
@@ -49,6 +51,7 @@ issues.
 | `frontend/src/components/knowledge/__tests__/knowledge.test.tsx` | Markdown block parsing, no raw HTML rendered, citation chips (verified/unverified), uncited text flagged, chip → passage navigation, citations on code blocks, confidence meter shows every component. |
 | `frontend/src/components/workflow/__tests__/workflow.test.tsx` | Approval panel (approve, feedback required for revision, APPROVAL-001 disables approve, decided state), rule trace ordering and summary, run control (disabled without a key with the reason, start, waiting link, cancel), start guards, event timeline, plan document, pipeline rail waiting/complete states. |
 | `frontend/src/components/literature/__tests__/literature.test.tsx` | Paper card (verification, full text, similarity, sources, DOI link, verified vs unverified quotes, author-stated vs inferred limitations, exclusion reason, lazy abstract), claim list (grouping, evidence, reclassification disclosed), run control continue/re-plan and the question-version guard. |
+| `frontend/src/components/gaps/__tests__/gaps.test.tsx` | Gap card (assigned vs proposed type, reason, author-stated evidence, counter-evidence, warnings, logged search), selection panel (choose before approving, chosen id sent, feedback required, decided state), run control continue/redo and gap banner. |
 | `frontend/src/lib/__tests__/api.test.ts` | Bearer token attached, no call without a session, FastAPI error and validation messages surfaced, network failure and 204 handled. |
 
 ## Planned (per phase)

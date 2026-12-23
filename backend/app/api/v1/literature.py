@@ -10,13 +10,17 @@ from sqlalchemy import select, text
 from app.api.deps import DB, CurrentUser
 from app.db import repositories as repo
 from app.db.models import (
+    Approval,
     Claim,
     ClaimEvidence,
     EvidenceItem,
+    GapEvidence,
+    GapSet,
     LiteratureSearch,
     Paper,
     PaperAnalysis,
     ProjectPaper,
+    ResearchGap,
     RuleEvaluationRow,
     StageExecution,
     Synthesis,
@@ -30,6 +34,10 @@ from app.schemas.literature import (
     ClaimOut,
     EvidencePassage,
     EvidenceSearchIn,
+    GapEvidenceOut,
+    GapOut,
+    GapSetDetail,
+    GapSetOut,
     LiteratureReview,
     PaperOut,
     ProjectPaperOut,
@@ -37,7 +45,7 @@ from app.schemas.literature import (
     SynthesisDetail,
     SynthesisOut,
 )
-from app.schemas.workflow import RuleEvaluationOut
+from app.schemas.workflow import ApprovalOut, RuleEvaluationOut
 from app.symbolic.engine import RuleEngine
 
 router = APIRouter(tags=["literature"])
@@ -72,7 +80,7 @@ async def literature_review(
         await _require_project(s, user, project_id)
         run_id = await s.scalar(
             select(LiteratureSearch.run_id)
-            .where(LiteratureSearch.project_id == project_id)
+            .where(LiteratureSearch.project_id == project_id, LiteratureSearch.purpose == "review")
             .order_by(LiteratureSearch.id.desc())
             .limit(1)
         )
@@ -93,7 +101,7 @@ async def literature_review(
         searches = (
             await s.scalars(
                 select(LiteratureSearch)
-                .where(LiteratureSearch.run_id == run_id)
+                .where(LiteratureSearch.run_id == run_id, LiteratureSearch.purpose == "review")
                 .order_by(LiteratureSearch.id)
             )
         ).all()
@@ -278,3 +286,112 @@ async def evidence_search(
             )
         )
     return out
+
+
+# ----------------------------------------------------------------------------- gaps (Phase 5)
+
+
+@router.get("/projects/{project_id}/gap-sets", response_model=list[GapSetOut])
+async def list_gap_sets(project_id: uuid.UUID, user: CurrentUser, db: DB) -> list[GapSetOut]:
+    async with db.user_transaction(user) as s:
+        await _require_project(s, user, project_id)
+        rows = (
+            await s.scalars(
+                select(GapSet).where(GapSet.project_id == project_id).order_by(GapSet.version.desc())
+            )
+        ).all()
+    return [GapSetOut.model_validate(r) for r in rows]
+
+
+@router.get("/gap-sets/{gap_set_id}", response_model=GapSetDetail)
+async def gap_set_detail(gap_set_id: uuid.UUID, request: Request, user: CurrentUser, db: DB) -> GapSetDetail:
+    titles = _titles(request)
+    async with db.user_transaction(user) as s:
+        gap_set = await s.get(GapSet, gap_set_id)
+        if gap_set is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Gap set not found")
+        gaps = (
+            await s.scalars(
+                select(ResearchGap).where(ResearchGap.gap_set_id == gap_set_id).order_by(ResearchGap.position)
+            )
+        ).all()
+        links = (
+            await s.execute(
+                select(GapEvidence, EvidenceItem, Paper)
+                .join(EvidenceItem, EvidenceItem.id == GapEvidence.evidence_id)
+                .join(Paper, Paper.id == EvidenceItem.paper_id)
+                .where(GapEvidence.gap_id.in_([g.id for g in gaps]))
+            )
+        ).all()
+        analyses = (
+            await s.scalars(select(PaperAnalysis).where(PaperAnalysis.run_id == select_run(gap_set)))
+        ).all()
+        evals = (
+            await s.scalars(
+                select(RuleEvaluationRow)
+                .where(RuleEvaluationRow.target_id.in_([gap_set_id, *[g.id for g in gaps]]))
+                .order_by(RuleEvaluationRow.rule_id)
+            )
+        ).all()
+        approval = await s.scalar(
+            select(Approval)
+            .where(Approval.target_id == gap_set_id)
+            .order_by(Approval.created_at.desc())
+            .limit(1)
+        )
+    author_stated = {
+        lim.get("evidence_id")
+        for a in analyses
+        for lim in (a.limitations or [])
+        if lim.get("stated_by_authors") and lim.get("verified")
+    }
+
+    def rule_out(e: RuleEvaluationRow) -> RuleEvaluationOut:
+        return RuleEvaluationOut.model_validate(e).model_copy(update={"title": titles.get(e.rule_id)})
+
+    by_gap: dict[uuid.UUID, list[GapEvidenceOut]] = {}
+    for link, ev, paper in links:
+        by_gap.setdefault(link.gap_id, []).append(
+            GapEvidenceOut(
+                id=ev.id,
+                paper_id=paper.id,
+                paper_title=paper.title,
+                paper_ref=paper_ref(paper.authors, paper.year),
+                kind=ev.kind,
+                quote=ev.quote,
+                page=ev.page,
+                verified=ev.verified,
+                url=_paper_url(paper),
+                role=link.role,
+                author_stated=str(ev.id) in author_stated,
+            )
+        )
+    return GapSetDetail(
+        gap_set=GapSetOut.model_validate(gap_set),
+        gaps=[
+            GapOut(
+                id=g.id,
+                position=g.position,
+                title=g.title,
+                description=g.description,
+                rationale=g.rationale,
+                gap_type=g.gap_type,
+                proposed_type=g.proposed_type,
+                type_reason=g.type_reason,
+                sub_question_ids=g.sub_question_ids,
+                recency=g.recency,
+                novelty_search=g.novelty_search,
+                addressed_by=g.addressed_by,
+                evidence=sorted(by_gap.get(g.id, []), key=lambda e: (e.role != "supports", e.paper_ref)),
+                evaluations=[rule_out(e) for e in evals if e.target_id == g.id],
+            )
+            for g in gaps
+        ],
+        evaluations=[rule_out(e) for e in evals if e.target_id == gap_set_id],
+        approval=ApprovalOut.model_validate(approval) if approval else None,
+    )
+
+
+def select_run(gap_set: GapSet) -> Any:
+    """Analyses of the literature run the gap set was built from."""
+    return select(Synthesis.run_id).where(Synthesis.id == gap_set.synthesis_id).scalar_subquery()

@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Sparkles,
   Stamp,
+  Telescope,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -44,6 +45,8 @@ const EVENT_META: Record<string, { icon: LucideIcon; tone?: string }> = {
   "literature.paper_skipped": { icon: AlertTriangle, tone: "text-warning" },
   "literature.completed": { icon: CheckCircle2, tone: "text-success" },
   "synthesis.created": { icon: GitCompareArrows, tone: "text-primary" },
+  "gaps.search_checked": { icon: FileSearch },
+  "gaps.created": { icon: Telescope, tone: "text-primary" },
   "run.cancelled": { icon: CircleSlash },
   "run.closed": { icon: CircleSlash },
 };

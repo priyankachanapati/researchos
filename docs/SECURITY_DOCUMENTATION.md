@@ -84,6 +84,14 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 - **Copyright:** PDFs are not stored (SHA-256 only); extracted passages are kept for private analysis, and the
   UI shows short quotes with links to the publisher or arXiv.
 
+### Gaps (Phase 5)
+- Gap selection is accepted only through the API, atomically with the resume job, and only for a gap of the
+  pending set (GAPSEL-001); users have no write access to gap tables.
+- "Novel" is never claimed: novelty wording is blocked and removed; the strongest label is explicitly
+  search-bounded (databases and date shown).
+- Targeted searches send only the model-written gap queries to the scholarly APIs; search results are shown
+  with "metadata not verified" (they are not used as evidence).
+
 ## Required Clerk configuration
 Clerk Dashboard → Sessions → Customize session token:
 ```json

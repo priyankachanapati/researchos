@@ -117,5 +117,11 @@ def test_approval_rule() -> None:
     revise = ENGINE.evaluate(
         "approval_decision", None, {"decision": "request_revision", "failing_rules": ["PLAN-003"]}
     )
-    assert ok[0].passed and revise[0].passed
-    assert blocked[0].blocking and "PLAN-003" in blocked[0].explanation
+
+    def rule(evals, rid):  # type: ignore[no-untyped-def]
+        return next(e for e in evals if e.rule.id == rid)
+
+    assert rule(ok, "APPROVAL-001").passed and rule(revise, "APPROVAL-001").passed
+    blocked_rule = rule(blocked, "APPROVAL-001")
+    assert blocked_rule.blocking and "PLAN-003" in blocked_rule.explanation
+    assert rule(ok, "GAPSEL-001").passed  # not a gap gate

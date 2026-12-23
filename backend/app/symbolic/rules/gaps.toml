@@ -1,0 +1,85 @@
+# Symbolic rules for research gaps (approved architecture §13: gap taxonomy decided by rules).
+
+[[rule]]
+id = "GAP-001"
+version = 1
+applies_to = "gap_set"
+severity = "error"
+title = "Every gap cites evidence"
+description = "Each gap cites at least one supporting evidence item, and only labels that exist."
+rationale = "A gap without evidence is an opinion, not a finding from the literature."
+check = "gaps_cite_evidence"
+
+[[rule]]
+id = "GAP-002"
+version = 1
+applies_to = "research_gap"
+severity = "error"
+title = "Author-reported gaps have a verified author statement"
+description = "A gap labelled author-reported is backed by a verified quote in which the authors state the limitation."
+rationale = "The label claims the authors said it; that must be checkable word for word."
+check = "author_reported_has_quote"
+
+[[rule]]
+id = "GAP-003"
+version = 1
+applies_to = "research_gap"
+severity = "error"
+title = "Candidate gaps recur and are unresolved"
+description = "A candidate gap is supported by at least two different papers and a targeted search found no work addressing it."
+rationale = "A limitation of one paper may be that paper's problem; recurrence without resolution suggests a gap."
+check = "candidate_requirements"
+params = { min_papers = 2 }
+
+[[rule]]
+id = "GAP-004"
+version = 2
+applies_to = "research_gap"
+severity = "error"
+title = "No-prior-work is search-bounded"
+description = "The no-prior-work-found label requires a logged targeted search in at least two databases, with date, that found no work addressing the gap, even partly."
+rationale = "Absence of evidence is only meaningful relative to where and when one looked; the system never claims novelty."
+check = "no_prior_work_requirements"
+params = { min_sources = 2 }
+
+[[rule]]
+id = "GAP-005"
+version = 1
+applies_to = "gap_set"
+severity = "error"
+title = "No claims of novelty"
+description = "Gap titles, descriptions and rationales do not claim novelty (\"novel\", \"first\", \"never studied\", \"no prior work\", …)."
+rationale = "Novelty cannot be established by a bounded search; such wording overstates the evidence."
+check = "no_novelty_claims"
+
+[[rule]]
+id = "GAP-006"
+version = 1
+applies_to = "research_gap"
+severity = "warning"
+title = "Recent supporting evidence"
+description = "The newest supporting paper is from the last three years."
+rationale = "Older gaps are more likely to have been addressed since."
+check = "gap_evidence_recent"
+params = { years = 3 }
+
+[[rule]]
+id = "GAP-007"
+version = 1
+applies_to = "gap_set"
+severity = "warning"
+title = "A real choice of gaps"
+description = "At least two gaps are proposed."
+rationale = "Gap selection is a human decision; a single option is not a choice."
+check = "enough_gap_choices"
+params = { min_gaps = 2 }
+
+[[rule]]
+id = "GAPSEL-001"
+version = 1
+applies_to = "approval_decision"
+severity = "error"
+title = "Approving the gap gate selects one gap of the set"
+description = "To continue past gap selection, the researcher selects exactly one gap belonging to the pending gap set."
+rationale = "The experiment design must be tied to one explicit, human-chosen gap."
+check = "gap_selection_valid"

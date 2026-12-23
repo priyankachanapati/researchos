@@ -25,7 +25,7 @@ from app.orchestration import jobs
 from app.orchestration.service import WorkflowError, cancel_run, decide, start_run
 from app.symbolic.engine import default_engine
 
-from .conftest import OPTS, FakeLLM, broken_plan, drain, make_user_project, valid_plan
+from .conftest import OPTS, FakeLLM, broken_plan, drain, make_user_project, select_first_gap, valid_plan
 
 pytestmark = pytest.mark.db
 RULES = default_engine()
@@ -87,11 +87,24 @@ async def test_full_approval_flow(database: Database, make_runner, user_project)
         )
         assert await drain(runner, run.id) == 1
         r, plans, approvals, events, project = await _state(database, user, run.id)
-        assert r.status == "completed" and r.completed_through == "synthesis" and r.finished_at
+        # the run continues through literature and synthesis, then waits for gap selection
+        assert (
+            r.status == "waiting_approval"
+            and r.current_stage == "gaps"
+            and r.completed_through == "synthesis"
+        )
         assert plans[0].status == "approved" and approvals[0].status == ApprovalStatus.approved
         assert events[events.index("approval.decided") + 1] == "plan.approved"
-        assert events[-2:] == ["synthesis.created", "run.completed"]
-        assert project.status == "paused" and project.current_stage == "synthesis"
+        assert events[-2:] == ["gaps.created", "approval.requested"]
+        await select_first_gap(database, user, run.id)
+        assert await drain(runner, run.id) == 1
+        r, _, approvals, events, project = await _state(database, user, run.id)
+        assert r.status == "completed" and r.completed_through == "gaps" and r.finished_at
+        assert [a.gate for a in approvals] == ["plan", "gap"] and approvals[
+            1
+        ].status == ApprovalStatus.approved
+        assert events[-1] == "run.completed"
+        assert project.status == "paused" and project.current_stage == "gaps"
 
 
 async def test_symbolic_repair_loop(database: Database, make_runner, user_project) -> None:  # type: ignore[no-untyped-def]
@@ -142,7 +155,7 @@ async def test_revision_then_approval(database: Database, make_runner, user_proj
         )
         await drain(runner, run.id)
     r, plans, _, _, _ = await _state(database, user, run.id)
-    assert r.status == "completed" and [p.status for p in plans] == ["superseded", "approved"]
+    assert r.status == "waiting_approval" and [p.status for p in plans] == ["superseded", "approved"]
     async with database.user_transaction(user) as s:
         stages = (
             await s.scalars(
@@ -229,7 +242,7 @@ async def test_edit_then_approve(database: Database, make_runner, user_project) 
         )
         await drain(runner, run.id)
     r, plans, _, _, _ = await _state(database, user, run.id)
-    assert r.status == "completed"
+    assert r.status == "waiting_approval" and r.current_stage == "gaps"
     assert [(p.version, p.author_type, p.status) for p in plans] == [
         (1, "agent", "superseded"),
         (2, "user", "approved"),
@@ -306,7 +319,7 @@ async def test_resume_survives_new_runner_process(database: Database, make_runne
     async with make_runner(FakeLLM([])) as second:  # would fail if it re-planned
         await drain(second, run.id)
     r, _, _, _, _ = await _state(database, user, run.id)
-    assert r.status == "completed"
+    assert r.status == "waiting_approval" and r.current_stage == "gaps"
 
 
 async def test_start_guards(database: Database) -> None:

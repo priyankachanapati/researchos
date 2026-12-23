@@ -342,6 +342,144 @@ def evidence_breadth(draft: Any, ctx: Mapping[str, Any], params: Mapping[str, An
     return CheckResult(True, f"Claims draw on {len(used)} of {total} included papers.", {"used": len(used)})
 
 
+# ----------------------------------------------------------------------------- research gaps
+# gap_set target: app.agents.gaps.GapSetDraft; research_gap target: an object with
+# gap_type, facts (from gaps.assign_type) and recency; see app/orchestration/gaps_stage.py
+
+
+def gaps_cite_evidence(draft: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    known = set(ctx["known_labels"])
+    bad = [
+        i
+        for i, g in enumerate(draft.gaps, start=1)
+        if not g.supporting or any(x not in known for x in g.supporting + g.counter)
+    ]
+    if bad:
+        return CheckResult(
+            False,
+            f"Gap(s) {', '.join(map(str, bad))} cite no supporting evidence or labels that do not exist.",
+            {"gaps": bad},
+        )
+    return CheckResult(True, f"All {len(draft.gaps)} gaps cite existing evidence.")
+
+
+def no_novelty_claims(draft: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.agents.gaps import NOVELTY
+
+    hits = []
+    for i, g in enumerate(draft.gaps, start=1):
+        for text in (g.title, g.description, g.rationale):
+            m = NOVELTY.search(text)
+            if m:
+                hits.append({"gap": i, "phrase": m.group(0)})
+                break
+    if hits:
+        phrases = ", ".join(f'gap {h["gap"]}: "{h["phrase"]}"' for h in hits)
+        return CheckResult(
+            False,
+            f"Novelty is claimed ({phrases}); describe what the evidence lacks instead.",
+            {"hits": hits},
+        )
+    return CheckResult(True, "No gap claims novelty.")
+
+
+def enough_gap_choices(draft: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    need = int(params.get("min_gaps", 2))
+    n = len(draft.gaps)
+    if n < need:
+        return CheckResult(
+            False, f"Only {n} gap(s) proposed; the researcher should have at least {need} to choose from."
+        )
+    return CheckResult(True, f"{n} gaps to choose from.")
+
+
+def author_reported_has_quote(gap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if gap.gap_type != "author_reported":
+        return CheckResult(True, "Not labelled author-reported.")
+    quotes = gap.facts.get("author_stated_quotes") or []
+    if not quotes:
+        return CheckResult(
+            False, "Labelled author-reported without a verified quote in which the authors state it."
+        )
+    return CheckResult(
+        True, f"Backed by verified author statement(s) {', '.join(quotes)}.", {"quotes": quotes}
+    )
+
+
+def candidate_requirements(gap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if gap.gap_type not in ("candidate", "no_prior_work_found"):
+        return CheckResult(True, "Not labelled as a candidate gap.")
+    f = gap.facts
+    need = int(params.get("min_papers", 2))
+    problems = []
+    if f.get("supporting_papers", 0) < need:
+        problems.append(f"supported by {f.get('supporting_papers', 0)} paper(s), needs {need}")
+    if not f.get("search_sources_ok"):
+        problems.append("no targeted search succeeded")
+    if f.get("addressing_results", 0):
+        problems.append(f"{f['addressing_results']} search result(s) address it")
+    if problems:
+        return CheckResult(False, "Candidate requirements not met: " + "; ".join(problems) + ".", dict(f))
+    return CheckResult(
+        True,
+        f"Recurs across {f['supporting_papers']} papers; the targeted search found no work addressing it.",
+        dict(f),
+    )
+
+
+def no_prior_work_requirements(gap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if gap.gap_type != "no_prior_work_found":
+        return CheckResult(True, "Not labelled no-prior-work-found.")
+    f = gap.facts
+    need = int(params.get("min_sources", 2))
+    sources = f.get("search_sources_ok") or []
+    if (
+        len(sources) < need
+        or not f.get("searched_at")
+        or f.get("addressing_results", 0)
+        or f.get("partial_results", 0)
+    ):
+        return CheckResult(
+            False,
+            f"The logged search does not support this label (sources: {', '.join(sources) or 'none'}).",
+            dict(f),
+        )
+    return CheckResult(
+        True,
+        f"Search-bounded: {len(sources)} databases ({', '.join(sources)}) searched on "
+        f"{f['searched_at']} with no "
+        "addressing work. Not a claim of novelty.",
+        dict(f),
+    )
+
+
+def gap_evidence_recent(gap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    years = int(params.get("years", 3))
+    latest = gap.recency.get("latest_supporting_year")
+    current = int(ctx.get("current_year", 0))
+    if latest is None:
+        return CheckResult(False, "No publication year is known for the supporting papers.")
+    if current and latest < current - years:
+        return CheckResult(
+            False,
+            f"The newest supporting paper is from {latest}; the gap may have been addressed since "
+            f"(checked {current}).",
+            {"latest": latest},
+        )
+    return CheckResult(True, f"Newest supporting paper: {latest}.", {"latest": latest})
+
+
+def gap_selection_valid(target: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if ctx.get("gate") != "gap" or ctx.get("decision") != "approve":
+        return CheckResult(True, "Not a gap selection.")
+    selected = ctx.get("selected_gap_id")
+    if not selected:
+        return CheckResult(False, "Select one gap to continue.")
+    if selected not in set(ctx.get("gap_ids") or []):
+        return CheckResult(False, "The selected gap does not belong to this gap set.")
+    return CheckResult(True, "A gap from this set was selected.")
+
+
 CHECKS: dict[str, CheckFn] = {
     "objectives_covered_by_stages": objectives_covered_by_stages,
     "objective_references_valid": objective_references_valid,
@@ -362,4 +500,12 @@ CHECKS: dict[str, CheckFn] = {
     "contradiction_needs_both_sides": contradiction_needs_both_sides,
     "sub_questions_addressed": sub_questions_addressed,
     "evidence_breadth": evidence_breadth,
+    "gaps_cite_evidence": gaps_cite_evidence,
+    "no_novelty_claims": no_novelty_claims,
+    "enough_gap_choices": enough_gap_choices,
+    "author_reported_has_quote": author_reported_has_quote,
+    "candidate_requirements": candidate_requirements,
+    "no_prior_work_requirements": no_prior_work_requirements,
+    "gap_evidence_recent": gap_evidence_recent,
+    "gap_selection_valid": gap_selection_valid,
 }

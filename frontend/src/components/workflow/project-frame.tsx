@@ -52,7 +52,8 @@ export function ProjectFrame({ children }: { children: (data: ProjectFrameData) 
 
   if (project.isPending) return <FrameSkeleton />;
   const p = project.data;
-  const waiting = runs.data?.[0]?.status === "waiting_approval";
+  const latest = runs.data?.[0];
+  const pendingGate = latest?.status === "waiting_approval" ? (latest.current_stage === "gaps" ? "gap" : "plan") : null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -80,7 +81,7 @@ export function ProjectFrame({ children }: { children: (data: ProjectFrameData) 
             </div>
           </div>
         </div>
-        <ProjectNav projectId={p.id} pendingApproval={waiting} />
+        <ProjectNav projectId={p.id} pendingGate={pendingGate} />
       </div>
       {children({ project: p, runs: runs.data, runsLoading: runs.isPending })}
     </div>

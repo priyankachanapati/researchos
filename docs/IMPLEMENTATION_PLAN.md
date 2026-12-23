@@ -10,7 +10,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 2. Software KB RAG | Ingestion, chunking, embeddings (pgvector), hybrid search, reranker, confidence + refusal, "Ask the KB" | ✅ 2026-12-22 (answer generation awaits an API key) |
 | 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events (polled), approvals, rule engine, LLM metering, Planning agent | ✅ 2026-12-23 (live-verified with Groq + Gemini) |
 | 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ✅ 2026-12-23 (live-verified) |
-| 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ⏳ |
+| 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ✅ 2026-12-23 (live-verified) |
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ⏳ |
 | 7. Results analysis | Statistics, charts, number-matching rule | ⏳ |
 | 8. Report | Report agent, deterministic references, PDF/DOCX export | ⏳ |
@@ -135,3 +135,22 @@ real APIs and Groq: see DEVELOPMENT_LOG.md (8 papers, 43/43 quotes verified, 7 c
 **Not done in this phase (tracked):** paper-to-paper relations (`paper_relations`) and a side-by-side
 compare view; reranking in Corpus B; language filtering (a non-English paper was included in the live run);
 Supabase Storage for PDFs (PDFs are not stored at all).
+
+## Phase 5 — Gap identification (✅ implemented and live-verified)
+
+**Built**
+- Migration `…0500_gaps`: versioned gap sets, research gaps with rule-assigned types, gap–evidence links,
+  `literature_searches.purpose` (review / gap_check).
+- Gap Identification agent with repair loop and deterministic fixes (uncited gaps removed, novelty
+  wording deleted, internal evidence labels replaced by paper references).
+- Search-bounded check per gap: targeted queries in three databases, results judged as addresses /
+  partially / unrelated, logged with sources and date.
+- Gap taxonomy decided by rules (author-reported, inferred, candidate, no-prior-work-found); 8 new rules
+  (GAP-001…007, GAPSEL-001).
+- ◆ Gap selection gate (select one / request different gaps / reject), enforced in the API.
+- Runs can continue from the synthesis; `start_from: "auto"` resumes at the furthest completed stage.
+- UI: Gaps tab (type, reason, evidence, counter-evidence, logged search, recency, rule warnings) and a
+  selection panel; approvals inbox, run card and navigation know the gap gate.
+
+**Verification:** backend 189 tests, frontend 64; lint, strict types and build pass. Live: see
+DEVELOPMENT_LOG.md.

@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.workflow import RuleEvaluationOut
+from app.schemas.workflow import ApprovalOut, RuleEvaluationOut
 
 
 class PaperOut(BaseModel):
@@ -146,4 +146,53 @@ class EvidencePassage(BaseModel):
 class StartRunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    start_from: Literal["auto", "planning", "literature"] = "auto"
+    start_from: Literal["auto", "planning", "literature", "gaps"] = "auto"
+
+
+# ----------------------------------------------------------------------------- gaps (Phase 5)
+
+
+class GapEvidenceOut(EvidenceOut):
+    role: Literal["supports", "counter"]
+    author_stated: bool
+
+
+class GapOut(BaseModel):
+    id: uuid.UUID
+    position: int
+    title: str
+    description: str
+    rationale: str
+    gap_type: Literal["author_reported", "inferred", "candidate", "no_prior_work_found"]
+    proposed_type: str
+    type_reason: str
+    sub_question_ids: list[str]
+    recency: dict[str, Any]
+    novelty_search: dict[str, Any]
+    addressed_by: int
+    evidence: list[GapEvidenceOut]
+    evaluations: list[RuleEvaluationOut]
+
+
+class GapSetOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    run_id: uuid.UUID | None
+    synthesis_id: uuid.UUID | None
+    version: int
+    status: str
+    selected_gap_id: uuid.UUID | None
+    revision_feedback: str | None
+    content: dict[str, Any]
+    rules_passed: bool
+    model: str | None
+    created_at: datetime
+
+
+class GapSetDetail(BaseModel):
+    gap_set: GapSetOut
+    gaps: list[GapOut]
+    evaluations: list[RuleEvaluationOut]
+    approval: ApprovalOut | None = None

@@ -427,7 +427,15 @@ export interface Approval {
   target_id: string;
   target_version: number;
   status: "pending" | "approved" | "rejected" | "revision_requested" | "cancelled";
-  summary: { title?: string; objectives?: number; stages?: number; search_queries?: number; failing_rules?: string[] };
+  summary: {
+    title?: string;
+    objectives?: number;
+    stages?: number;
+    search_queries?: number;
+    failing_rules?: string[];
+    gaps?: number;
+    types?: GapType[];
+  };
   feedback: string | null;
   decided_at: string | null;
   created_at: string;
@@ -468,10 +476,14 @@ export const workflowApi = {
   planDetail: (t: TokenGetter, planId: string) => apiFetch<PlanDetail>(`/v1/plans/${enc(planId)}`, t),
   approvals: (t: TokenGetter, status: "pending" | "decided" | "all" = "pending") =>
     apiFetch<Approval[]>(`/v1/approvals?status=${status}`, t),
-  decide: (t: TokenGetter, approvalId: string, decision: ApprovalDecision, feedback?: string) =>
+  decide: (t: TokenGetter, approvalId: string, decision: ApprovalDecision, feedback?: string, selectedGapId?: string) =>
     apiFetch<Approval>(`/v1/approvals/${enc(approvalId)}/decision`, t, {
       method: "POST",
-      body: JSON.stringify({ decision, feedback: feedback?.trim() || null }),
+      body: JSON.stringify({
+        decision,
+        feedback: feedback?.trim() || null,
+        ...(selectedGapId ? { selected_gap_id: selectedGapId } : {}),
+      }),
     }),
 };
 
@@ -481,7 +493,7 @@ export function isActiveRun(run: Pick<Run, "status"> | null | undefined): boolea
 
 // ----------------------------------------------------------------------------- literature (Phase 4)
 
-export type StartFrom = "auto" | "planning" | "literature";
+export type StartFrom = "auto" | "planning" | "literature" | "gaps";
 
 export interface PaperMeta {
   id: string;
@@ -633,3 +645,76 @@ export function paperLink(p: Pick<PaperMeta, "doi" | "arxiv_id" | "url">): strin
   if (p.arxiv_id) return `https://arxiv.org/abs/${p.arxiv_id}`;
   return p.url;
 }
+
+// ----------------------------------------------------------------------------- gaps (Phase 5)
+
+export type GapType = "author_reported" | "inferred" | "candidate" | "no_prior_work_found";
+
+export interface GapEvidenceItem extends Omit<ClaimEvidence, "stance"> {
+  role: "supports" | "counter";
+  author_stated: boolean;
+}
+
+export interface GapSearchResult {
+  title: string;
+  year: number | null;
+  doi: string | null;
+  arxiv_id: string | null;
+  url: string | null;
+  source: string;
+  similarity: number;
+  relation: "addresses" | "partially" | "unrelated" | null;
+  addresses: boolean;
+  reason: string;
+}
+
+export interface ResearchGap {
+  id: string;
+  position: number;
+  title: string;
+  description: string;
+  rationale: string;
+  gap_type: GapType;
+  proposed_type: string;
+  type_reason: string;
+  sub_question_ids: string[];
+  recency: { latest_supporting_year?: number | null; latest_related_year?: number | null; checked_on?: string };
+  novelty_search: {
+    queries?: string[];
+    sources_ok?: string[];
+    sources_failed?: string[];
+    searched_at?: string;
+    results?: GapSearchResult[];
+    judged?: boolean;
+  };
+  addressed_by: number;
+  evidence: GapEvidenceItem[];
+  evaluations: RuleEvaluation[];
+}
+
+export interface GapSet {
+  id: string;
+  project_id: string;
+  run_id: string | null;
+  synthesis_id: string | null;
+  version: number;
+  status: "pending_selection" | "selected" | "superseded" | "rejected";
+  selected_gap_id: string | null;
+  revision_feedback: string | null;
+  content: { summary?: string; actions?: { gap: number; action: string; field?: string; title?: string; labels?: string[] }[]; repairs?: string[][]; evidence_count?: number };
+  rules_passed: boolean;
+  model: string | null;
+  created_at: string;
+}
+
+export interface GapSetDetail {
+  gap_set: GapSet;
+  gaps: ResearchGap[];
+  evaluations: RuleEvaluation[];
+  approval: Approval | null;
+}
+
+export const gapsApi = {
+  list: (t: TokenGetter, projectId: string) => apiFetch<GapSet[]>(`/v1/projects/${enc(projectId)}/gap-sets`, t),
+  detail: (t: TokenGetter, gapSetId: string) => apiFetch<GapSetDetail>(`/v1/gap-sets/${enc(gapSetId)}`, t),
+};

@@ -28,7 +28,9 @@ from app.db.models import (
     ApprovalGate,
     ApprovalStatus,
     Claim,
+    GapSet,
     ProjectStatus,
+    ResearchGap,
     ResearchPlan,
     ResearchStage,
     RunStatus,
@@ -38,6 +40,7 @@ from app.db.models import (
 from app.db.session import Database
 from app.llm.client import LLMNotConfiguredError, StructuredLLM
 from app.orchestration import store
+from app.orchestration.gaps_stage import run_gaps
 from app.orchestration.literature_stage import LiteratureToolkit, run_literature, run_synthesis
 from app.orchestration.store import RunRef
 from app.symbolic.engine import Evaluation, RuleEngine
@@ -48,6 +51,8 @@ LIT_STAGE = ResearchStage.literature
 SYN_STAGE = ResearchStage.synthesis
 LIT_AGENT = "literature-agent"
 SYN_AGENT = "synthesis-agent"
+GAP_STAGE = ResearchStage.gaps
+GAP_AGENT = "gap-agent"
 
 
 class WorkflowState(TypedDict, total=False):
@@ -57,8 +62,12 @@ class WorkflowState(TypedDict, total=False):
     plan_id: str | None
     revision_feedback: str | None
     decision: dict[str, Any] | None
-    start_from: str | None  # "planning" (default) or "literature"
+    start_from: str | None  # "planning" (default), "literature" or "gaps"
     approved_plan_id: str | None
+    synthesis_id: str | None
+    gap_set_id: str | None
+    gap_feedback: str | None
+    close_reason: str | None
 
 
 @dataclass
@@ -436,44 +445,215 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
                 ),
                 payload={"synthesis_id": str(synthesis.id), "version": synthesis.version},
             )
+            await store.set_run(s, ref.run_id, completed_through=SYN_STAGE)
+        return {"synthesis_id": str(synthesis.id)}
+
+    async def gaps_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        llm, toolkit = _require_tools()
+        plan, question = await _context(ref, state)
+        feedback = state.get("gap_feedback")
+        stage_id = await _begin(
+            ref,
+            GAP_STAGE,
+            GAP_AGENT,
+            "Revising the research gaps with your feedback" if feedback else "Identifying research gaps",
+        )
+
+        async def on_repair(attempt: int, violations: list[Evaluation]) -> None:
+            async with db.system_transaction(actor_type="agent", actor_id=GAP_AGENT) as s:
+                await store.emit(
+                    s,
+                    ref,
+                    agent=GAP_AGENT,
+                    type="rules.repair",
+                    stage=GAP_STAGE,
+                    message=f"Symbolic checks failed ({', '.join(v.rule.id for v in violations)}); "
+                    "repairing the gaps",
+                    payload={"attempt": attempt, "violations": [v.to_dict() for v in violations]},
+                )
+
+        previous = state.get("gap_set_id")
+        try:
+            gap_set = await run_gaps(
+                db=db,
+                llm=llm,
+                rules=deps.rules,
+                toolkit=toolkit,
+                ref=ref,
+                stage_id=stage_id,
+                plan=plan,
+                question=question,
+                synthesis_id=uuid.UUID(str(state["synthesis_id"])),
+                feedback=feedback,
+                previous_set_id=uuid.UUID(previous) if previous and feedback else None,
+                on_repair=on_repair,
+            )
+        except Exception as exc:
+            await _fail(ref, stage_id, GAP_STAGE, GAP_AGENT, exc)
+            raise
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            gaps = (await s.scalars(select(ResearchGap).where(ResearchGap.gap_set_id == gap_set.id))).all()
+            await store.finish_stage(
+                s, stage_id, StageStatus.waiting_approval, output_type="gap_set", output_id=gap_set.id
+            )
+            counts: dict[str, int] = {}
+            for g in gaps:
+                counts[g.gap_type] = counts.get(g.gap_type, 0) + 1
+            await store.emit(
+                s,
+                ref,
+                agent=GAP_AGENT,
+                type="gaps.created",
+                stage=GAP_STAGE,
+                message=f"Gap set v{gap_set.version}: {len(gaps)} gaps ("
+                + ", ".join(f"{n} {t.replace('_', ' ')}" for t, n in sorted(counts.items()))
+                + ")",
+                payload={"gap_set_id": str(gap_set.id), "version": gap_set.version, "types": counts},
+            )
+        return {"gap_set_id": str(gap_set.id), "gap_feedback": None, "decision": None}
+
+    async def gap_review_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        set_id = uuid.UUID(str(state["gap_set_id"]))
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            gap_set = await s.get(GapSet, set_id)
+            assert gap_set is not None
+            gaps = (
+                await s.scalars(
+                    select(ResearchGap).where(ResearchGap.gap_set_id == set_id).order_by(ResearchGap.position)
+                )
+            ).all()
+            approval, created = await store.get_or_create_approval(
+                s,
+                ref,
+                gate=ApprovalGate.gap,
+                target_type="gap_set",
+                target_id=set_id,
+                target_version=gap_set.version,
+                summary={
+                    "title": f"{len(gaps)} research gaps",
+                    "gaps": len(gaps),
+                    "types": [g.gap_type for g in gaps],
+                    "failing_rules": [],
+                },
+            )
+            if approval.status == ApprovalStatus.pending:
+                await store.set_run(s, ref.run_id, status=RunStatus.waiting_approval, current_stage=GAP_STAGE)
+            if created:
+                await store.emit(
+                    s,
+                    ref,
+                    agent=ENGINE,
+                    type="approval.requested",
+                    stage=GAP_STAGE,
+                    message=f"Waiting for you to choose a research gap (gap set v{gap_set.version})",
+                    payload={"approval_id": str(approval.id), "gate": "gap"},
+                )
+
+        decision: dict[str, Any] = interrupt({"approval_id": str(approval.id), "gate": "gap"})
+        kind = decision["decision"]
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            stage_exec = await s.scalar(
+                select(StageExecution).where(StageExecution.output_id == set_id).limit(1)
+            )
+            if kind == "request_revision":
+                await s.execute(update(GapSet).where(GapSet.id == set_id).values(status="superseded"))
+                if stage_exec is not None:
+                    await store.finish_stage(s, stage_exec.id, StageStatus.superseded)
+            elif kind == "reject":
+                await s.execute(update(GapSet).where(GapSet.id == set_id).values(status="rejected"))
+                if stage_exec is not None:
+                    await store.finish_stage(
+                        s, stage_exec.id, StageStatus.failed, error="Gaps rejected by researcher"
+                    )
+            await store.emit(
+                s,
+                ref,
+                agent=ENGINE,
+                type="approval.decided",
+                stage=GAP_STAGE,
+                message={
+                    "approve": "You selected a research gap",
+                    "reject": "You rejected the gaps",
+                    "request_revision": "You asked for revised gaps",
+                }[kind],
+                payload={
+                    "decision": kind,
+                    "feedback": decision.get("feedback"),
+                    "selected_gap_id": decision.get("selected_gap_id"),
+                },
+            )
+        return {
+            "decision": decision,
+            "gap_feedback": decision.get("feedback") if kind == "request_revision" else None,
+            "close_reason": "gaps" if kind == "reject" else None,
+        }
+
+    async def select_gap_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        set_id = uuid.UUID(str(state["gap_set_id"]))
+        selected = uuid.UUID(str((state.get("decision") or {})["selected_gap_id"]))
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            await s.execute(
+                update(GapSet)
+                .where(GapSet.project_id == ref.project_id, GapSet.status == "selected", GapSet.id != set_id)
+                .values(status="superseded")
+            )
+            await s.execute(
+                update(GapSet).where(GapSet.id == set_id).values(status="selected", selected_gap_id=selected)
+            )
+            gap = await s.get(ResearchGap, selected)
+            stage_exec = await s.scalar(
+                select(StageExecution).where(StageExecution.output_id == set_id).limit(1)
+            )
+            if stage_exec is not None:
+                await store.finish_stage(
+                    s, stage_exec.id, StageStatus.succeeded, output_type="gap_set", output_id=set_id
+                )
             await store.set_run(
                 s,
                 ref.run_id,
                 status=RunStatus.completed,
-                completed_through=SYN_STAGE,
+                completed_through=GAP_STAGE,
                 finished_at=store.now(),
             )
-            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, SYN_STAGE)
+            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, GAP_STAGE)
             await store.emit(
                 s,
                 ref,
                 agent=ENGINE,
                 type="run.completed",
-                stage=SYN_STAGE,
-                message="Literature review and synthesis complete. "
-                "Gap identification arrives in the next phase.",
-                payload={"synthesis_id": str(synthesis.id)},
+                stage=GAP_STAGE,
+                message=f"Gap selected: {gap.title if gap else selected}. "
+                "Experiment design arrives in the next phase.",
+                payload={"gap_set_id": str(set_id), "selected_gap_id": str(selected)},
             )
         return {}
 
     async def close_node(state: WorkflowState) -> dict[str, Any]:
         ref = _ref(state)
+        gaps = state.get("close_reason") == "gaps"
+        what = "the gaps were" if gaps else "the plan was"
         async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            run = await store.load_run(s, ref.run_id)
             await store.set_run(
                 s,
                 ref.run_id,
                 status=RunStatus.cancelled,
-                error="Plan rejected by researcher",
+                error=("Gaps" if gaps else "Plan") + " rejected by researcher",
                 finished_at=store.now(),
             )
-            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, None)
+            await store.set_project_workflow(
+                s, ref.project_id, ProjectStatus.paused, run.completed_through if (gaps and run) else None
+            )
             await store.emit(
                 s,
                 ref,
                 agent=ENGINE,
                 type="run.closed",
-                stage=STAGE,
-                message="Run closed after the plan was rejected. Start a new run when ready.",
+                stage=GAP_STAGE if gaps else STAGE,
+                message=f"Run closed after {what} rejected. Start a new run when ready.",
             )
         return {}
 
@@ -481,8 +661,13 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
         kind = (state.get("decision") or {}).get("decision")
         return {"approve": "approve_plan", "request_revision": "plan", "reject": "close"}[str(kind)]  # type: ignore[return-value]
 
-    def route_start(state: WorkflowState) -> Literal["plan", "literature"]:
-        return "literature" if state.get("start_from") == "literature" else "plan"
+    def route_start(state: WorkflowState) -> Literal["plan", "literature", "gaps"]:
+        start = state.get("start_from")
+        return "gaps" if start == "gaps" else ("literature" if start == "literature" else "plan")
+
+    def route_gaps(state: WorkflowState) -> Literal["select_gap", "gaps", "close"]:
+        kind = (state.get("decision") or {}).get("decision")
+        return {"approve": "select_gap", "request_revision": "gaps", "reject": "close"}[str(kind)]  # type: ignore[return-value]
 
     g = StateGraph(WorkflowState)
     g.add_node("plan", plan_node)
@@ -490,14 +675,22 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     g.add_node("approve_plan", approve_plan_node)
     g.add_node("literature", literature_node)
     g.add_node("synthesis", synthesis_node)
+    g.add_node("gaps", gaps_node)
+    g.add_node("gap_review", gap_review_node)
+    g.add_node("select_gap", select_gap_node)
     g.add_node("close", close_node)
-    g.add_conditional_edges(START, route_start, {"plan": "plan", "literature": "literature"})
+    g.add_conditional_edges(START, route_start, {"plan": "plan", "literature": "literature", "gaps": "gaps"})
     g.add_edge("plan", "review")
     g.add_conditional_edges(
         "review", route, {"approve_plan": "approve_plan", "plan": "plan", "close": "close"}
     )
     g.add_edge("approve_plan", "literature")
     g.add_edge("literature", "synthesis")
-    g.add_edge("synthesis", END)
+    g.add_edge("synthesis", "gaps")
+    g.add_edge("gaps", "gap_review")
+    g.add_conditional_edges(
+        "gap_review", route_gaps, {"select_gap": "select_gap", "gaps": "gaps", "close": "close"}
+    )
+    g.add_edge("select_gap", END)
     g.add_edge("close", END)
     return g

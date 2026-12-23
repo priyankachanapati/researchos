@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 from sqlalchemy import update
 
+from app.agents.gaps import AddressingJudgement, GapSetDraft
 from app.agents.literature import PaperAnalysisDraft
 from app.agents.synthesis import SynthesisDraft
 from app.core.auth import AuthenticatedUser
@@ -104,11 +105,13 @@ class FakeLLM:
         script: list[dict[str, Any] | Exception] | Callable[[int], dict[str, Any]],
         *,
         analysis_error: Exception | None = None,
+        judge_error: Exception | None = None,
     ) -> None:
         self.script = script
         self.prompts: list[str] = []  # planning prompts only
         self.calls: list[str] = []  # schema name of every call
         self.analysis_error = analysis_error
+        self.judge_error = judge_error
 
     async def parse(
         self, *, schema: Any, system: str, user: str, agent: str, purpose: str, meter: Meter
@@ -118,6 +121,10 @@ class FakeLLM:
             item: Any = self.analysis_error or fake_analysis(user)
         elif schema is SynthesisDraft:
             item = fake_synthesis(user)
+        elif schema is GapSetDraft:
+            item = fake_gaps(user)
+        elif schema is AddressingJudgement:
+            item = self.judge_error or fake_judgement(user)
         else:
             self.prompts.append(user)
             n = len(self.prompts)
@@ -208,6 +215,78 @@ def fake_synthesis(prompt: str) -> dict[str, Any]:
     }
 
 
+GAP_EVIDENCE = re.compile(
+    r'<evidence id="(E\d+)" paper="([^"]+)" kind="([a-z_]+)"( stated_by_authors="true")?'
+)
+
+
+def fake_gaps(prompt: str) -> dict[str, Any]:
+    items = GAP_EVIDENCE.findall(prompt)
+    stated = next((lab for lab, _p, _k, flag in items if flag), items[0][0])
+    first_paper = items[0][1]
+    other = next((lab for lab, paper, _k, _f in items if paper != first_paper), None)
+    revised = "<researcher_feedback>" in prompt
+    return {
+        "summary": "Evaluation of fusion on API documentation is thin. This is a novel area.",
+        "gaps": [
+            {
+                "title": "Fusion on small API corpora" + (" (revised)" if revised else ""),
+                "description": "Evaluations use small, single-framework sets.",
+                "rationale": "Authors say so.",
+                "proposed_type": "author_reported",
+                "sub_question_ids": ["Q1"],
+                "supporting": [stated],
+                "counter": [],
+                "search_queries": ["gap: fusion small corpora"],
+            },
+            {
+                "title": "Latency cost of fusion",
+                "description": "Latency of RRF on large corpora is unmeasured.",
+                "rationale": "Two papers note it.",
+                "proposed_type": "candidate",
+                "sub_question_ids": ["Q1"],
+                "supporting": [items[0][0]] + ([other] if other else []),
+                "counter": [],
+                "search_queries": ["gap: fusion latency"],
+            },
+            {
+                "title": "A novel faithfulness metric",
+                "description": "No one measures claim-level faithfulness. "
+                "This has never been studied before.",
+                "rationale": "Inferred from the evidence.",
+                "proposed_type": "inferred",
+                "sub_question_ids": [],
+                "supporting": [items[-1][0]],
+                "counter": [],
+                "search_queries": ["gap: claim faithfulness metric"],
+            },
+            {
+                "title": "Invented gap",
+                "description": "Cites nothing real.",
+                "rationale": "None.",
+                "proposed_type": "candidate",
+                "sub_question_ids": [],
+                "supporting": ["E999"],
+                "counter": [],
+                "search_queries": [],
+            },
+        ],
+    }
+
+
+def fake_judgement(prompt: str) -> dict[str, Any]:
+    results = re.findall(r'<result number="(\d+)"[^>]*>([^<]*)</result>', prompt)
+
+    def relation(text: str) -> str:
+        if text.startswith("Addressing"):
+            return "addresses"
+        return "partially" if text.startswith("Partly") else "unrelated"
+
+    return {
+        "results": [{"index": int(n), "relation": relation(text), "reason": "fake"} for n, text in results]
+    }
+
+
 class HashEmbedder:
     WORD = re.compile(r"[a-z0-9]+")
 
@@ -295,10 +374,19 @@ def fake_papers() -> list[CandidatePaper]:
 
 
 class FakeSource:
-    def __init__(self, name: str, papers: list[CandidatePaper], fail: bool = False) -> None:
+    def __init__(
+        self,
+        name: str,
+        papers: list[CandidatePaper],
+        fail: bool = False,
+        addressing: bool = False,
+        partial: bool = False,
+    ) -> None:
         self.name = name
         self.papers = [p for p in papers if p.source == name]
         self.fail = fail
+        self.addressing = addressing
+        self.partial = partial
         self.queries: list[str] = []
 
     async def search(self, query: str, limit: int) -> list[CandidatePaper]:
@@ -307,6 +395,30 @@ class FakeSource:
             from app.literature.sources import SourceError
 
             raise SourceError("HTTP 429")
+        if query.startswith("gap:"):  # targeted gap searches
+            if self.partial and "latency" in query and self.name == "openalex":
+                return [
+                    CandidatePaper(
+                        "Partly related study of fusion latency in web search",
+                        self.name,
+                        query,
+                        year=2025,
+                        abstract="Latency of rank fusion in web search engines.",
+                        doi="10.1000/web.7",
+                    )
+                ]
+            if self.addressing and "latency" in query and self.name == "openalex":
+                return [
+                    CandidatePaper(
+                        "Addressing work on fusion latency at scale",
+                        self.name,
+                        query,
+                        year=2026,
+                        abstract="We measure RRF latency on large corpora.",
+                        doi="10.1000/lat.9",
+                    )
+                ]
+            return [copy.deepcopy(p) for p in self.papers][:limit]  # already in the review: excluded
         return [copy.deepcopy(p) for p in self.papers][:limit]
 
 
@@ -318,7 +430,11 @@ class FakeVerifier:
 
 
 def fake_toolkit(
-    *, failing_sources: Sequence[str] = (), papers: list[CandidatePaper] | None = None
+    *,
+    failing_sources: Sequence[str] = (),
+    papers: list[CandidatePaper] | None = None,
+    addressing: bool = False,
+    partial: bool = False,
 ) -> LiteratureToolkit:
     pool = papers if papers is not None else fake_papers()
     pdf = make_pdf(PAPER_TEXT)
@@ -330,7 +446,8 @@ def fake_toolkit(
 
     return LiteratureToolkit(
         sources=[
-            FakeSource(n, pool, n in failing_sources) for n in ("arxiv", "semantic_scholar", "openalex")
+            FakeSource(n, pool, n in failing_sources, addressing, partial)
+            for n in ("arxiv", "semantic_scholar", "openalex")
         ],
         verifier=FakeVerifier(),
         fetch_pdf=fetch,
@@ -395,3 +512,36 @@ async def make_user_project(
 @pytest.fixture
 async def user_project(database: Database) -> AsyncIterator[tuple[AuthenticatedUser, uuid.UUID]]:
     yield await make_user_project(database)
+
+
+async def select_first_gap(db: Database, user: AuthenticatedUser, run_id: uuid.UUID) -> uuid.UUID:
+    """Approve the pending gap gate of a run by choosing its first gap; returns the gap id."""
+    from sqlalchemy import select
+
+    from app.db.models import Approval, ApprovalStatus, ResearchGap
+    from app.orchestration.service import decide
+
+    async with db.user_transaction(user) as s:
+        approval = await s.scalar(
+            select(Approval).where(
+                Approval.run_id == run_id, Approval.gate == "gap", Approval.status == ApprovalStatus.pending
+            )
+        )
+        assert approval is not None, "no pending gap selection"
+        gap_id = await s.scalar(
+            select(ResearchGap.id)
+            .where(ResearchGap.gap_set_id == approval.target_id)
+            .order_by(ResearchGap.position)
+        )
+    assert gap_id is not None
+    await decide(
+        db,
+        user,
+        default_engine(),
+        approval.id,
+        decision="approve",
+        feedback=None,
+        edited_plan=None,
+        selected_gap_id=gap_id,
+    )
+    return gap_id

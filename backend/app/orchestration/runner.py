@@ -92,6 +92,7 @@ class WorkflowRunner:
                     "decision": None,
                     "start_from": job.payload.get("start_from", "planning"),
                     "approved_plan_id": job.payload.get("approved_plan_id"),
+                    "synthesis_id": job.payload.get("synthesis_id"),
                 }
             )
         elif job.kind == "run.resume":

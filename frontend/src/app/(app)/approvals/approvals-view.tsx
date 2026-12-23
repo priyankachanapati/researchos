@@ -97,12 +97,13 @@ function ApprovalRow({ approval: a }: { approval: Approval }) {
     a.summary.objectives !== undefined && pluralize(a.summary.objectives, "objective"),
     a.summary.stages !== undefined && pluralize(a.summary.stages, "stage"),
     a.summary.search_queries !== undefined && pluralize(a.summary.search_queries, "search query", "search queries"),
+    a.summary.gaps !== undefined && pluralize(a.summary.gaps, "gap"),
   ].filter(Boolean);
   const when = a.decided_at ?? a.created_at;
   return (
     <Card className="py-0 transition-colors hover:bg-accent/40">
       <CardContent className="p-0">
-        <Link href={`/projects/${a.project_id}/plan`} className="flex items-center gap-4 p-4">
+        <Link href={`/projects/${a.project_id}/${a.gate === "gap" ? "gaps" : "plan"}`} className="flex items-center gap-4 p-4">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">{GATE_LABEL[a.gate]}</span>

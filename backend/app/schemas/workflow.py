@@ -133,6 +133,9 @@ class DecisionIn(BaseModel):
     edited_plan: dict[str, Any] | None = Field(
         default=None, description="Researcher-edited plan (approve only)"
     )
+    selected_gap_id: uuid.UUID | None = Field(
+        default=None, description="Gap chosen at the gap-selection gate (approve only)"
+    )
 
 
 class RuleOut(BaseModel):

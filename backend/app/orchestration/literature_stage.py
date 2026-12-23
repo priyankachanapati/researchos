@@ -729,6 +729,7 @@ async def _summarise(db: Database, ref: RunRef) -> ReviewSummary:
                 select(LiteratureSearch.source)
                 .where(
                     LiteratureSearch.run_id == ref.run_id,
+                    LiteratureSearch.purpose == "review",
                     LiteratureSearch.status == "ok",
                     LiteratureSearch.result_count > 0,
                 )

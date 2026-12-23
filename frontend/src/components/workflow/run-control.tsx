@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Activity, ArrowRight, BookOpenText, Hourglass, KeyRound, Loader2, Play, RotateCcw, Square } from "lucide-react";
+import { Activity, ArrowRight, BookOpenText, Hourglass, KeyRound, Loader2, Play, RotateCcw, Square, Telescope } from "lucide-react";
 import { toast } from "sonner";
 import { errorMessage } from "@/components/research/states";
 import {
@@ -40,9 +40,19 @@ export function canContinueFromPlan(project: Project, runs: Run[] | undefined, p
   return run?.question_version === project.research_question.version;
 }
 
+/** True when a literature review and synthesis exist for the current question version. */
+export function hasReviewForQuestion(project: Project, runs: Run[] | undefined): boolean {
+  const version = project.research_question?.version;
+  return Boolean(
+    version &&
+      runs?.some((r) => r.question_version === version && (r.completed_through === "synthesis" || r.completed_through === "gaps")),
+  );
+}
+
 const STAGE_RUNNING_COPY: Partial<Record<NonNullable<Run["current_stage"]>, { text: string; tab: string }>> = {
   literature: { text: "The literature agent is searching databases and reading papers.", tab: "literature" },
   synthesis: { text: "The synthesis agent is combining the evidence into claims.", tab: "synthesis" },
+  gaps: { text: "The gap agent is identifying gaps and checking each against the literature.", tab: "gaps" },
 };
 
 export function RunControl({ project, runs, loading }: { project: Project; runs: Run[] | undefined; loading: boolean }) {
@@ -56,15 +66,19 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
   const active = isActiveRun(latest);
 
   const continuable = canContinueFromPlan(project, runs, plans.data);
+  const reviewed = continuable && hasReviewForQuestion(project, runs);
+  const gapGate = latest?.status === "waiting_approval" && latest.current_stage === "gaps";
   const running = active && latest?.status === "running" && latest.current_stage ? STAGE_RUNNING_COPY[latest.current_stage] : undefined;
 
   const onStart = (from: StartFrom) =>
     start.mutate(from, {
       onSuccess: () =>
         toast.success(
-          from === "literature"
-            ? "Literature review started from your approved plan"
-            : "Research run started: the planning agent is drafting your plan",
+          from === "gaps"
+            ? "Gap identification started from your synthesis"
+            : from === "literature"
+              ? "Literature review started from your approved plan"
+              : "Research run started: the planning agent is drafting your plan",
         ),
       onError: (e) => toast.error(errorMessage(e)),
     });
@@ -89,13 +103,17 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
           <>
             {latest?.status === "waiting_approval" && (
               <Link
-                href={`/projects/${project.id}/plan`}
+                href={`/projects/${project.id}/${gapGate ? "gaps" : "plan"}`}
                 className="flex items-center gap-3 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm transition-colors hover:bg-warning/15"
               >
                 <Hourglass className="size-4 shrink-0" />
                 <span className="flex-1">
-                  <span className="font-medium">The research plan is ready for your review.</span>{" "}
-                  <span className="text-muted-foreground">Approve it, request changes, or reject it.</span>
+                  <span className="font-medium">
+                    {gapGate ? "Research gaps are ready: choose one to pursue." : "The research plan is ready for your review."}
+                  </span>{" "}
+                  <span className="text-muted-foreground">
+                    {gapGate ? "Select a gap, ask for different ones, or reject them." : "Approve it, request changes, or reject it."}
+                  </span>
                 </span>
                 <ArrowRight className="size-4" />
               </Link>
@@ -122,10 +140,19 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
                 <Link href={`/projects/${project.id}/synthesis`} className="font-medium text-foreground underline-offset-4 hover:underline">
                   Read the synthesis
                 </Link>
-                . Gap identification is the next stage (coming in Phase 5).
+                . Gap identification is next.
               </p>
             )}
-            {!active && continuable && latest?.completed_through !== "synthesis" && (
+            {latest?.status === "completed" && latest.completed_through === "gaps" && (
+              <p className="text-sm text-muted-foreground">
+                A research gap is selected.{" "}
+                <Link href={`/projects/${project.id}/gaps`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                  View the gaps
+                </Link>
+                . Experiment design is the next stage (coming in Phase 6).
+              </p>
+            )}
+            {!active && continuable && !reviewed && (
               <p className="text-sm text-muted-foreground">Your plan is approved. Continue with the literature review.</p>
             )}
             {blocker && !active && (
@@ -140,11 +167,24 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
                   <Square /> Cancel run
                 </Button>
               ) : (
-                continuable ? (
+                reviewed ? (
+                  <>
+                    <Button onClick={() => onStart("gaps")} disabled={Boolean(blocker) || start.isPending}>
+                      {start.isPending ? <Loader2 className="animate-spin" /> : <Telescope />}
+                      {latest?.completed_through === "gaps" ? "Redo gap identification" : "Continue: gap identification"}
+                    </Button>
+                    <Button variant="outline" onClick={() => onStart("literature")} disabled={Boolean(blocker) || start.isPending}>
+                      <BookOpenText /> Redo literature review
+                    </Button>
+                    <Button variant="ghost" onClick={() => onStart("planning")} disabled={Boolean(blocker) || start.isPending}>
+                      <RotateCcw /> Re-plan
+                    </Button>
+                  </>
+                ) : continuable ? (
                   <>
                     <Button onClick={() => onStart("literature")} disabled={Boolean(blocker) || start.isPending}>
                       {start.isPending ? <Loader2 className="animate-spin" /> : <BookOpenText />}
-                      {latest?.completed_through === "synthesis" ? "Redo literature review" : "Continue: literature review"}
+                      Continue: literature review
                     </Button>
                     <Button variant="outline" onClick={() => onStart("planning")} disabled={Boolean(blocker) || start.isPending}>
                       <RotateCcw /> Re-plan

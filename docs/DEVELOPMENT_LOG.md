@@ -214,3 +214,32 @@ key) — an extension of the approved "DOI verification" step, added after the l
 - Without a Semantic Scholar key, a third of searches are lost to rate limits.
 - Free-model synthesis quality is reasonable but claims still need human review; Phase 5's gap selection
   is the next human checkpoint.
+
+## 2026-12-23 — Phase 5 (Gap identification)
+
+**Built:** see IMPLEMENTATION_PLAN.md (Phase 5) and AGENT_ARCHITECTURE.md (Gap Identification agent).
+No new dependencies or services.
+
+**Live run (continued from synthesis v1; Groq; real arXiv, Semantic Scholar, OpenAlex)**
+
+| Step | Result |
+|---|---|
+| Gap set v1 | 5 gaps in 4.6 s, no rule repairs; targeted searches ~90 s per gap |
+| v1 labels | 1 author-reported, **4 "no prior work found"** |
+| Review of v1 | Too strong. Gaps were scoped to "API documentation", and the yes/no judge marked related work in other settings as "does not address" (e.g. a 2023 analysis of fusion functions across domains for the "generalisability" gap) |
+| Fix | Three-way judgement (addresses / partially / unrelated); `no_prior_work_found` now requires no result that even partly addresses the gap (GAP-004 v2); partial matches cap the label at `candidate` |
+| Revision (via the UI, with feedback to state gaps in general terms) | Gap set v2: 5 gaps — **2 author-reported, 3 candidate, 0 no-prior-work**; e.g. 4 and 3 partly related results for the faithfulness and scalability gaps; a result directly addressing the "RRF constant k" gap |
+| Selection | G1 (claim-level faithfulness) selected on this verification project; run completed through gaps |
+| Model use | 12 calls, all Groq, 39,982 tokens |
+| Searches | 90 targeted searches logged; 30 failed (Semantic Scholar 429 without an API key) |
+
+**Other issues found and fixed**
+- Gap rationales and type reasons showed internal evidence labels ("E21–E24", "verified quote E4"); they
+  are now replaced by paper references before saving.
+- Gap-check searches were counted with the literature review's searches; searches now carry a purpose and
+  the review only counts its own.
+
+**Known limitations**
+- Absence judgements still rely on the model reading titles and abstracts of 6 results per gap; the label
+  is explicitly search-bounded and the evidence is shown, but it is not a systematic review.
+- Without a Semantic Scholar key a third of targeted searches fail; failed databases are shown per gap.

@@ -99,3 +99,12 @@ All of these are owner-scoped and RLS-protected; another user's ids return 404.
 | POST | `/v1/projects/{id}/evidence/search` | Body `{query (3–500 chars), top_k ≤ 20}` → hybrid search over the project's included papers |
 
 All owner-scoped; another user's ids return 404.
+
+## Research gaps (Phase 5)
+
+| Method | Path | Response / notes |
+|---|---|---|
+| POST | `/v1/projects/{id}/runs` | `start_from` also accepts `"gaps"` (needs a synthesis for the current question; else 409). `auto` picks the furthest completed stage |
+| GET | `/v1/projects/{id}/gap-sets` | Gap-set versions, newest first |
+| GET | `/v1/gap-sets/{id}` | `{gap_set, gaps[{gap_type, proposed_type, type_reason, recency, novelty_search, addressed_by, evidence[{role, author_stated, quote, paper_ref, …}], evaluations[]}], evaluations[] (gap-set rules), approval}` |
+| POST | `/v1/approvals/{id}/decision` | For the gap gate: `{"decision": "approve", "selected_gap_id": "…"}` (GAPSEL-001: missing or foreign gap → 422), or `request_revision` with feedback, or `reject`. `edited_plan` is rejected for this gate |

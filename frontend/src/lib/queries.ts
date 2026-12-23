@@ -11,6 +11,7 @@ import {
 import {
   api,
   kbApi,
+  gapsApi,
   literatureApi,
   workflowApi,
   isActiveRun,
@@ -293,6 +294,7 @@ function useInvalidateWorkflow() {
     void qc.invalidateQueries({ queryKey: ["approvals"] });
     void qc.invalidateQueries({ queryKey: ["run"] });
     void qc.invalidateQueries({ queryKey: ["plan"] });
+    void qc.invalidateQueries({ queryKey: ["gap-set"] });
     void qc.invalidateQueries({ queryKey: queryKeys.summary });
     void qc.invalidateQueries({ queryKey: queryKeys.activity });
     void qc.invalidateQueries({ queryKey: ["projects"] });
@@ -322,8 +324,17 @@ export function useDecide(projectId?: string) {
   const { getToken } = useAuth();
   const invalidate = useInvalidateWorkflow();
   return useMutation({
-    mutationFn: ({ approvalId, decision, feedback }: { approvalId: string; decision: ApprovalDecision; feedback?: string }) =>
-      workflowApi.decide(getToken, approvalId, decision, feedback),
+    mutationFn: ({
+      approvalId,
+      decision,
+      feedback,
+      selectedGapId,
+    }: {
+      approvalId: string;
+      decision: ApprovalDecision;
+      feedback?: string;
+      selectedGapId?: string;
+    }) => workflowApi.decide(getToken, approvalId, decision, feedback, selectedGapId),
     onSuccess: (a) => invalidate(projectId ?? a.project_id),
   });
 }
@@ -374,5 +385,26 @@ export function useEvidenceSearch(projectId: string) {
   const { getToken } = useAuth();
   return useMutation({
     mutationFn: (query: string) => literatureApi.searchEvidence(getToken, projectId, query),
+  });
+}
+
+// ----------------------------------------------------------------------------- gaps (Phase 5)
+
+export function useGapSets(projectId: string, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "gap-sets"],
+    queryFn: () => gapsApi.list(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function useGapSetDetail(gapSetId: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["gap-set", gapSetId],
+    queryFn: () => gapsApi.detail(getToken, gapSetId as string),
+    enabled: ready && Boolean(gapSetId),
   });
 }

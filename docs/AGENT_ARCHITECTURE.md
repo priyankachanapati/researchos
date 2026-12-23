@@ -1,9 +1,9 @@
 # Agent Architecture
 
-**Status: 🟡 Phases 3–4 implemented.** The orchestration core, the **Research Planning**, **Literature
-Analysis** and **Research Synthesis** agents are built, tested and live-verified. Gap Identification,
+**Status: 🟡 Phases 3–5 implemented.** The orchestration core and the **Research Planning**, **Literature
+Analysis**, **Research Synthesis** and **Gap Identification** agents are built, tested and live-verified.
 Experiment Design, Coding, Results Analysis, Report and the Adaptive Research Controller arrive in
-Phases 5–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
+Phases 6–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
 
 Approved design: [ARCHITECTURE_PROPOSAL.md](ARCHITECTURE_PROPOSAL.md) §3 (agents), §9 (communication),
 §10 (HITL), §12 (controller), §13 (neuro-symbolic), §14 (energy).
@@ -29,13 +29,14 @@ Browser ──REST──▶ FastAPI (API)                     Worker process (py
   process or connection: it is resumed from its checkpoint by a `run.resume` job when the human decides.
   A worker that dies mid-node is recovered: the job is reclaimed and the graph re-runs from the last checkpoint.
 
-## Workflow graph (Phases 3–4)
+## Workflow graph (Phases 3–5)
 
 ```
-START ─(new plan)──▶ plan → review ──approve──▶ approve_plan → literature → synthesis → END
-  │                           │ ──revise───▶ plan (new version, feedback in prompt)
-  │                           └─ ──reject───▶ close → END (run cancelled, plan rejected)
-  └─(continue from the approved plan)──────────────────────▶ literature
+START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → literature → synthesis → gaps → gap_review ─select─▶ select_gap → END
+  │                           │ ─revise──▶ plan                                        │     │ ─revise──▶ gaps
+  │                           └ ─reject──▶ close → END                                 │     └ ─reject──▶ close → END
+  ├─(continue from the approved plan)───────────────────────▶ literature               │
+  └─(continue from the synthesis)───────────────────────────────────────────────────────▶ gaps
 ```
 
 | Node | What it does |
@@ -44,11 +45,15 @@ START ─(new plan)──▶ plan → review ──approve──▶ approve_plan
 | `review` | `interrupt()` — the graph pauses until a `run.resume` job carries the human decision. Marks the plan superseded/rejected on revise/reject. |
 | `approve_plan` | Marks the approved version `approved` (others `superseded`), completes the planning stage (`completed_through = planning`). |
 | `literature` | Literature stage (below). Blocking LIT rules stop the run with the reason. |
-| `synthesis` | Synthesis stage (below); completes the run (`completed_through = synthesis`) and pauses the project until Phase 5 adds gap identification. |
+| `synthesis` | Synthesis stage (below); `completed_through = synthesis`. |
+| `gaps` | Gap stage (below): versioned gap set awaiting selection. |
+| `gap_review` | `interrupt()` at the ◆ gap-selection gate. Revise → new gap set with feedback; reject → close. |
+| `select_gap` | Records the chosen gap (`gap_sets.selected_gap_id`), completes the run (`completed_through = gaps`) and pauses the project until Phase 6 adds experiment design. |
 | `close` | Rejection: cancels the run and pauses the project. |
 
-`POST /v1/projects/{id}/runs` with `start_from: "auto"` (default) continues from the approved plan when one
-exists for the **current** question version; `"planning"` forces re-planning.
+`POST /v1/projects/{id}/runs` with `start_from: "auto"` (default) continues from the furthest completed
+work for the **current** question version (synthesis → gaps, approved plan → literature); `"planning"`,
+`"literature"` and `"gaps"` choose explicitly.
 
 State (`WorkflowState`) holds only ids and the decision; every artifact lives in its own table, so the
 checkpoint stays small and all content is queryable and auditable.
@@ -111,6 +116,31 @@ remains (unknown labels dropped, uncited claims removed, under-supported consens
 reclassified as finding). Every fix is stored (`syntheses.content.actions`) and shown in the UI, and each
 claim keeps the type the model proposed (`claims.proposed_type`).
 
+## Gap Identification agent (`app/agents/gaps.py`, `app/orchestration/gaps_stage.py`)
+
+1. **Evidence:** verified quotes from the synthesis run (author-stated limitations first and marked),
+   deduplicated, at most 50, labelled E1…En; synthesis claims and open questions are given as non-citable
+   context.
+2. **Draft:** 3–6 gaps, each with supporting (and optional counter) evidence labels, rationale,
+   sub-questions and 1–3 targeted search queries. GAP-001 (citations) and GAP-005 (no novelty wording)
+   drive up to 2 repair rounds; then uncited gaps are removed and sentences claiming novelty are deleted.
+3. **Targeted search (search-bounded):** each gap's queries × arXiv, Semantic Scholar, OpenAlex (5 results
+   per query), logged in `literature_searches` with `purpose = gap_check`. Papers already in the review
+   are excluded; the 6 most similar results (bge-small) are judged by the model as *addresses*,
+   *partially* (same question in another setting, or part of it) or *unrelated*. Results, judgements, sources and date are stored on the gap.
+4. **Taxonomy decided by rules** (the model's label is only recorded as `proposed_type`):
+
+| Type | Assigned when |
+|---|---|
+| `no_prior_work_found` | supported by ≥ 2 different papers, the search succeeded in ≥ 2 databases and no result addresses the gap, even partly. Always shown with sources and date; never "novel". |
+| `candidate` | ≥ 2 papers and no result directly addresses it, but results partly address it or only one database answered |
+| `author_reported` | otherwise, a supporting quote is a verified limitation the authors state |
+| `inferred` | everything else (including when addressing work was found or the judgement was unavailable) |
+
+5. **Recency:** newest supporting-paper year and newest related-result year (GAP-006 warns if > 3 years old).
+6. **◆ Gap selection:** the researcher selects exactly one gap (GAPSEL-001, enforced in the API), asks for
+   different gaps with feedback, or rejects them.
+
 ## Symbolic rule engine (`app/symbolic/`)
 
 Rules are data (`rules/plan.toml`: id, version, severity, title, description, rationale) bound to
@@ -139,6 +169,14 @@ rule trace. `GET /v1/rules` publishes the catalogue.
 | SYN-003 | error | A contradiction cites supporting and contradicting evidence from different papers |
 | SYN-004 | warning | Every sub-question is addressed by a claim |
 | SYN-005 | warning | Claims draw on at least half the included papers |
+| GAP-001 | error | Every gap cites existing supporting evidence |
+| GAP-002 | error | `author_reported` requires a verified author-stated quote |
+| GAP-003 | error | `candidate` requires ≥ 2 papers, a successful search and no addressing work |
+| GAP-004 | error | `no_prior_work_found` requires a logged search in ≥ 2 databases with date and no result addressing it, even partly (v2) |
+| GAP-005 | error | No novelty wording ("novel", "first", "never studied", "no prior work", …) |
+| GAP-006 | warning | Newest supporting paper from the last 3 years |
+| GAP-007 | warning | At least two gaps to choose from |
+| GAPSEL-001 | error | Approving the gap gate selects one gap of that set |
 
 ## Human-in-the-loop
 
@@ -146,8 +184,9 @@ rule trace. `GET /v1/rules` publishes the catalogue.
   `POST /v1/approvals/{id}/decision`: users have no direct UPDATE grant on `approvals`.
 - A decision is atomic: approval row locked, status written, optional edited plan saved as a
   user-authored version (validated and rule-checked), and the `run.resume` job enqueued, all in one transaction.
-- Decisions: **approve** (blocked by APPROVAL-001 when rules fail), **request revision** (feedback
-  required, the agent redrafts with it), **reject** (closes the run). Editing a plan before approving
+- Plan gate: **approve** (blocked by APPROVAL-001 when rules fail), **request revision** (feedback
+  required, the agent redrafts with it), **reject** (closes the run). Gap gate: **select one gap**
+  (`selected_gap_id`, GAPSEL-001), **request different gaps**, **reject**. Editing a plan before approving
   is supported by the API (`edited_plan`); an in-app editor is planned.
 
 ## Observability and metering

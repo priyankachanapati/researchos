@@ -40,6 +40,7 @@ from .conftest import (
     fake_papers,
     fake_toolkit,
     make_user_project,
+    select_first_gap,
     valid_plan,
 )
 
@@ -63,6 +64,11 @@ async def _approved_run(
         assert approval is not None
         await decide(database, user, RULES, approval.id, decision="approve", feedback=None, edited_plan=None)
         await drain(runner, run.id)
+        async with database.user_transaction(user) as s:
+            r = await s.get(WorkflowRun, run.id)
+        if r is not None and r.status == "waiting_approval":  # gap selection gate
+            await select_first_gap(database, user, run.id)
+            await drain(runner, run.id)
     return run.id
 
 
@@ -74,7 +80,7 @@ async def test_literature_and_synthesis_end_to_end(database: Database, make_runn
 
     async with database.user_transaction(user) as s:
         run = await s.get(WorkflowRun, run_id)
-        assert run is not None and run.status == "completed" and run.completed_through == "synthesis"
+        assert run is not None and run.status == "completed" and run.completed_through == "gaps"
         rows = (
             await s.execute(
                 select(ProjectPaper, Paper)
@@ -83,7 +89,13 @@ async def test_literature_and_synthesis_end_to_end(database: Database, make_runn
                 .order_by(ProjectPaper.rank)
             )
         ).all()
-        searches = (await s.scalars(select(LiteratureSearch).where(LiteratureSearch.run_id == run_id))).all()
+        searches = (
+            await s.scalars(
+                select(LiteratureSearch).where(
+                    LiteratureSearch.run_id == run_id, LiteratureSearch.purpose == "review"
+                )
+            )
+        ).all()
         analyses = (await s.scalars(select(PaperAnalysis).where(PaperAnalysis.run_id == run_id))).all()
         evidence = (await s.scalars(select(EvidenceItem).where(EvidenceItem.run_id == run_id))).all()
         syn = await s.scalar(select(Synthesis).where(Synthesis.run_id == run_id))
@@ -153,7 +165,7 @@ async def test_literature_and_synthesis_end_to_end(database: Database, make_runn
     assert all(linked[link.evidence_id].verified for link in links)
     syn_rules = {e.rule_id: e.passed for e in evals if e.target_type == "synthesis"}
     assert syn_rules["SYN-001"] and syn_rules["SYN-002"] and syn_rules["SYN-003"] and syn.rules_passed
-    assert events[-2:] == ["synthesis.created", "run.completed"]
+    assert events.index("synthesis.created") < events.index("gaps.created") and events[-1] == "run.completed"
     assert "literature.papers_selected" in events and events.count("literature.paper_analysed") == 4
 
 
@@ -165,9 +177,16 @@ async def test_continue_from_approved_plan_and_guard(database: Database, make_ru
 
     first = await _approved_run(database, make_runner, user, project_id, FakeLLM([valid_plan()]))
     llm = FakeLLM([valid_plan()])
-    run = await start_run(database, user, project_id, OPTS)  # auto → literature
+    auto = await start_run(database, user, project_id, OPTS)  # auto → furthest stage: gaps
+    assert auto.config["start_from"] == "gaps" and auto.config["synthesis_id"]
+    from app.orchestration.service import cancel_run
+
+    await cancel_run(database, user, auto.id)
+    run = await start_run(database, user, project_id, OPTS, "literature")  # redo the review only
     assert run.config["start_from"] == "literature" and run.config["approved_plan_id"]
     async with make_runner(llm) as runner:
+        await drain(runner, run.id)
+        await select_first_gap(database, user, run.id)
         await drain(runner, run.id)
     assert "ResearchPlanDraft" not in llm.calls  # no re-planning
     async with database.user_transaction(user) as s:
@@ -211,7 +230,9 @@ async def test_source_outage_is_logged_not_fatal(database: Database, make_runner
         failed = (
             await s.scalars(
                 select(LiteratureSearch).where(
-                    LiteratureSearch.run_id == run_id, LiteratureSearch.status == "error"
+                    LiteratureSearch.run_id == run_id,
+                    LiteratureSearch.status == "error",
+                    LiteratureSearch.purpose == "review",
                 )
             )
         ).all()

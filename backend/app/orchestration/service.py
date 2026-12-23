@@ -25,9 +25,11 @@ from app.db.models import (
     Job,
     Project,
     ProjectStatus,
+    ResearchGap,
     ResearchPlan,
     ResearchStage,
     RunStatus,
+    Synthesis,
     WorkflowRun,
 )
 from app.db.session import Database
@@ -52,7 +54,17 @@ class StartOptions:
     llm_configured: bool
 
 
-StartFrom = Literal["auto", "planning", "literature"]
+StartFrom = Literal["auto", "planning", "literature", "gaps"]
+STAGES_FROM = {
+    "planning": ["planning", "literature", "synthesis", "gaps"],
+    "literature": ["literature", "synthesis", "gaps"],
+    "gaps": ["gaps"],
+}
+QUEUED_NOTE = {
+    "planning": "",
+    "literature": " (continuing from the approved plan)",
+    "gaps": " (continuing from the synthesis)",
+}
 
 
 async def approved_plan_for(s: Any, project_id: uuid.UUID, question_version: int) -> ResearchPlan | None:
@@ -69,6 +81,18 @@ async def approved_plan_for(s: Any, project_id: uuid.UUID, question_version: int
         .limit(1)
     )
     return plan
+
+
+async def synthesis_for(s: Any, project_id: uuid.UUID, question_version: int) -> Synthesis | None:
+    """The latest synthesis produced for the project's *current* question version, if any."""
+    syn: Synthesis | None = await s.scalar(
+        select(Synthesis)
+        .join(WorkflowRun, WorkflowRun.id == Synthesis.run_id)
+        .where(Synthesis.project_id == project_id, WorkflowRun.question_version == question_version)
+        .order_by(Synthesis.version.desc())
+        .limit(1)
+    )
+    return syn
 
 
 async def start_run(
@@ -102,16 +126,17 @@ async def start_run(
                 409, "A workflow is already running for this project.", {"run_id": str(active)}
             )
         approved = await approved_plan_for(s, project_id, question.version)
-        if start_from == "literature" and approved is None:
-            raise WorkflowError(
-                409, "Approve a research plan for the current question before the literature review."
-            )
-        begin = (
-            "literature"
-            if (start_from == "literature" or (start_from == "auto" and approved))
-            else "planning"
-        )
-        approved_id = str(approved.id) if (approved is not None and begin == "literature") else None
+        synthesis = await synthesis_for(s, project_id, question.version) if approved else None
+        if start_from in ("literature", "gaps") and approved is None:
+            raise WorkflowError(409, "Approve a research plan for the current question first.")
+        if start_from == "gaps" and synthesis is None:
+            raise WorkflowError(409, "Complete a literature review and synthesis before identifying gaps.")
+        if start_from == "auto":
+            begin = "gaps" if synthesis else ("literature" if approved else "planning")
+        else:
+            begin = start_from
+        approved_id = str(approved.id) if (approved is not None and begin != "planning") else None
+        synthesis_id = str(synthesis.id) if (synthesis is not None and begin == "gaps") else None
 
     seed = random.SystemRandom().randrange(2**31)  # recorded for reproducibility (G10)
     try:
@@ -125,8 +150,9 @@ async def start_run(
                     "agent_model": opts.agent_model,
                     "start_from": begin,
                     "approved_plan_id": approved_id,
-                    "stages": (["planning"] if begin == "planning" else []) + ["literature", "synthesis"],
-                    "rules": ["plan.toml v1", "literature.toml v1"],
+                    "synthesis_id": synthesis_id,
+                    "stages": STAGES_FROM[begin],
+                    "rules": ["plan.toml v1", "literature.toml v1", "gaps.toml v1"],
                 },
             )
             s.add(run)
@@ -136,21 +162,20 @@ async def start_run(
                 s,
                 kind="run.start",
                 run_id=run.id,
-                payload={"start_from": begin, "approved_plan_id": approved_id},
+                payload={"start_from": begin, "approved_plan_id": approved_id, "synthesis_id": synthesis_id},
             )
             await store.set_project_workflow(
                 s,
                 project_id,
                 ProjectStatus.active,
-                ResearchStage.planning if begin == "planning" else ResearchStage.literature,
+                ResearchStage(begin),
             )
             await store.emit(
                 s,
                 RunRef(run.id, project_id, user.user_id),
                 agent="workflow-engine",
                 type="run.queued",
-                message=f"Research run queued for question v{question.version}"
-                + (" (continuing from the approved plan)" if begin == "literature" else ""),
+                message=f"Research run queued for question v{question.version}" + QUEUED_NOTE[begin],
                 payload={"seed": seed, "model": opts.agent_model, "start_from": begin},
             )
     except IntegrityError as exc:  # partial unique index: lost a race with another start
@@ -167,53 +192,69 @@ async def decide(
     decision: Decision,
     feedback: str | None,
     edited_plan: dict[str, Any] | None,
+    selected_gap_id: uuid.UUID | None = None,
 ) -> Approval:
     feedback = feedback.strip() if feedback else None
     if decision == "request_revision" and not feedback:
-        raise WorkflowError(422, "Explain what should change so the agent can revise the plan.")
+        raise WorkflowError(422, "Explain what should change so the agent can revise it.")
     if edited_plan is not None and decision != "approve":
         raise WorkflowError(422, "An edited plan can only be submitted with an approval.")
 
+    edited: ResearchPlanDraft | None = None
+    edited_evals: list[Any] = []
+    plan: ResearchPlan | None = None
     async with db.user_transaction(user) as s:
         approval = await s.scalar(select(Approval).where(Approval.id == approval_id))
         if approval is None:
             raise WorkflowError(404, "Approval not found")
         if approval.status != ApprovalStatus.pending:
             raise WorkflowError(409, f"This approval was already {approval.status.value.replace('_', ' ')}.")
-        plan = await s.get(ResearchPlan, approval.target_id)
-        project = await s.get(Project, approval.project_id)
-        assert plan is not None and project is not None
-        questions = await repo.latest_questions(s, [project.id])
-        question_text = questions[project.id].text if project.id in questions else ""
+        gate = str(getattr(approval.gate, "value", approval.gate))
+        ctx: dict[str, Any] = {"decision": decision, "gate": gate, "failing_rules": []}
 
-        edited: ResearchPlanDraft | None = None
-        edited_evals = []
-        if edited_plan is not None:
-            try:
-                edited = ResearchPlanDraft.model_validate(edited_plan)
-            except ValidationError as exc:
-                raise WorkflowError(
-                    422, "The edited plan is not valid.", exc.errors(include_url=False)
-                ) from exc
-            ctx = {
-                "domain": project.domain,
-                "question": question_text,
-                "required_stages": required_stages(project.domain),
-            }
-            edited_evals = rules.evaluate("research_plan", edited, ctx)
-            failing = [e.rule.id for e in edited_evals if e.blocking]
+        if gate == "plan":
+            if selected_gap_id is not None:
+                raise WorkflowError(422, "selected_gap_id applies only to gap selection.")
+            plan = await s.get(ResearchPlan, approval.target_id)
+            project = await s.get(Project, approval.project_id)
+            assert plan is not None and project is not None
+            questions = await repo.latest_questions(s, [project.id])
+            question_text = questions[project.id].text if project.id in questions else ""
+            if edited_plan is not None:
+                try:
+                    edited = ResearchPlanDraft.model_validate(edited_plan)
+                except ValidationError as exc:
+                    raise WorkflowError(
+                        422, "The edited plan is not valid.", exc.errors(include_url=False)
+                    ) from exc
+                plan_ctx = {
+                    "domain": project.domain,
+                    "question": question_text,
+                    "required_stages": required_stages(project.domain),
+                }
+                edited_evals = rules.evaluate("research_plan", edited, plan_ctx)
+                failing = [e.rule.id for e in edited_evals if e.blocking]
+            else:
+                failing = await store.failing_rules(s, plan.id)
+            ctx["failing_rules"] = failing if decision == "approve" else []
+        elif gate == "gap":
+            if edited_plan is not None:
+                raise WorkflowError(422, "edited_plan applies only to plan approval.")
+            gap_ids = (
+                await s.scalars(select(ResearchGap.id).where(ResearchGap.gap_set_id == approval.target_id))
+            ).all()
+            ctx["gap_ids"] = [str(g) for g in gap_ids]
+            ctx["selected_gap_id"] = str(selected_gap_id) if selected_gap_id else None
         else:
-            failing = await store.failing_rules(s, plan.id)
+            raise WorkflowError(422, f"Decisions for the {gate} gate are not supported yet.")
 
-        gate_evals = rules.evaluate(
-            "approval_decision",
-            approval,
-            {"decision": decision, "failing_rules": failing if decision == "approve" else []},
-        )
+        gate_evals = rules.evaluate("approval_decision", approval, ctx)
         blocked = [e for e in gate_evals if e.blocking]
         if blocked:
             raise WorkflowError(
-                422, blocked[0].explanation, {"rule": blocked[0].rule.id, "failing_rules": failing}
+                422,
+                blocked[0].explanation,
+                {"rule": blocked[0].rule.id, "failing_rules": ctx["failing_rules"]},
             )
 
     status = {
@@ -232,8 +273,8 @@ async def decide(
             .where(Approval.id == approval_id)
             .values(status=status, feedback=feedback, decided_by=user.user_id, decided_at=datetime.now(UTC))
         )
-        approved_plan_id = plan.id
-        if edited is not None:
+        approved_plan_id = plan.id if plan is not None else None
+        if edited is not None and plan is not None:
             new_plan = await store.save_plan(
                 s,
                 ref,
@@ -261,6 +302,7 @@ async def decide(
             target_id=approval_id,
             evaluations=gate_evals,
         )
+        approving = decision == "approve"
         await jobs.enqueue(
             s,
             kind="run.resume",
@@ -270,7 +312,8 @@ async def decide(
                     "decision": decision,
                     "feedback": feedback,
                     "approval_id": str(approval_id),
-                    "approved_plan_id": str(approved_plan_id) if decision == "approve" else None,
+                    "approved_plan_id": str(approved_plan_id) if approving and approved_plan_id else None,
+                    "selected_gap_id": str(selected_gap_id) if approving and selected_gap_id else None,
                     "edited": edited is not None,
                 }
             },

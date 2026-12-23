@@ -116,13 +116,34 @@ async def test_full_flow_over_http(
         assert ok.status_code == 200 and ok.json()["status"] == "approved"
         await drain(runner, uuid.UUID(run["id"]))
 
+        # gap selection gate
+        gate = (await api.get("/v1/approvals", headers=h)).json()
+        assert [a["gate"] for a in gate] == ["gap"]
+        sets = (await api.get(f"/v1/projects/{pid}/gap-sets", headers=h)).json()
+        gset = (await api.get(f"/v1/gap-sets/{sets[0]['id']}", headers=h)).json()
+        assert gset["approval"]["status"] == "pending" and len(gset["gaps"]) == 3
+        url = f"/v1/approvals/{gate[0]['id']}/decision"
+        missing = await api.post(url, json={"decision": "approve"}, headers=h)
+        assert missing.status_code == 422 and missing.json()["detail"]["details"]["rule"] == "GAPSEL-001"
+        foreign = await api.post(
+            url, json={"decision": "approve", "selected_gap_id": str(uuid.uuid4())}, headers=h
+        )
+        assert foreign.status_code == 422
+        chosen = gset["gaps"][1]["id"]
+        sel = await api.post(url, json={"decision": "approve", "selected_gap_id": chosen}, headers=h)
+        assert sel.status_code == 200
+        await drain(runner, uuid.UUID(run["id"]))
+
     detail = (await api.get(f"/v1/runs/{run['id']}", headers=h)).json()
     assert detail["run"]["status"] == "completed" and detail["stages"][0]["status"] == "succeeded"
+    assert detail["run"]["completed_through"] == "gaps"
     assert (await api.get("/v1/approvals", headers=h)).json() == []
     decided = (await api.get("/v1/approvals", params={"status": "decided"}, headers=h)).json()
-    assert [a["status"] for a in decided] == ["approved"]
+    assert sorted(a["gate"] for a in decided) == ["gap", "plan"]
+    final = (await api.get(f"/v1/gap-sets/{sets[0]['id']}", headers=h)).json()
+    assert final["gap_set"]["status"] == "selected" and final["gap_set"]["selected_gap_id"] == chosen
     project = (await api.get(f"/v1/projects/{pid}", headers=h)).json()
-    assert project["status"] == "paused" and project["current_stage"] == "synthesis"
+    assert project["status"] == "paused" and project["current_stage"] == "gaps"
 
 
 async def test_approval_rule_blocks_over_http(

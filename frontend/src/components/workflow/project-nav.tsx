@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BookOpenText, ClipboardList, GitCompareArrows, LayoutPanelLeft } from "lucide-react";
+import { Activity, BookOpenText, ClipboardList, GitCompareArrows, LayoutPanelLeft, Telescope } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function ProjectNav({ projectId, pendingApproval }: { projectId: string; pendingApproval?: boolean }) {
+export function ProjectNav({ projectId, pendingGate }: { projectId: string; pendingGate?: "plan" | "gap" | null }) {
   const pathname = usePathname();
   const base = `/projects/${projectId}`;
   const items = [
     { href: base, label: "Overview", icon: LayoutPanelLeft, active: pathname === base },
-    { href: `${base}/plan`, label: "Research plan", icon: ClipboardList, active: pathname.startsWith(`${base}/plan`), dot: pendingApproval },
+    { href: `${base}/plan`, label: "Research plan", icon: ClipboardList, active: pathname.startsWith(`${base}/plan`), dot: pendingGate === "plan" },
     { href: `${base}/literature`, label: "Literature", icon: BookOpenText, active: pathname.startsWith(`${base}/literature`) },
     { href: `${base}/synthesis`, label: "Synthesis", icon: GitCompareArrows, active: pathname.startsWith(`${base}/synthesis`) },
+    { href: `${base}/gaps`, label: "Gaps", icon: Telescope, active: pathname.startsWith(`${base}/gaps`), dot: pendingGate === "gap" },
     { href: `${base}/monitor`, label: "Agent activity", icon: Activity, active: pathname.startsWith(`${base}/monitor`) },
   ];
   return (
