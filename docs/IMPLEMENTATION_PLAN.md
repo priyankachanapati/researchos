@@ -12,7 +12,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ✅ 2026-12-23 (live-verified) |
 | 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ✅ 2026-12-23 (live-verified) |
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ✅ 2026-12-23 (live E2B run verified) |
-| 7. Results analysis | Statistics, charts, number-matching rule | ⏳ |
+| 7. Results analysis | Statistics, charts, number-matching rule | ✅ 2026-12-23 (live-verified) |
 | 8. Report | Report agent, deterministic references, PDF/DOCX export | ⏳ |
 | 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | ⏳ |
 | 10. Hardening & evaluation | Playwright E2E, security review, deployment, evaluation metrics | ⏳ |
@@ -172,5 +172,29 @@ DEVELOPMENT_LOG.md.
 **Verification:** backend 217 tests (+3 live E2B tests, skipped without a key), frontend 71; lint, strict
 types and build pass. Live E2B tests 3/3. Live end to end with Groq + E2B: design → design gate → code
 (smoke run) → code gate with requested changes → code v2 → full run succeeded in 12 s (see
-DEVELOPMENT_LOG.md). Known limit for Phase 7: results.json holds per-seed averages only, so per-question
-statistics are not yet possible.
+DEVELOPMENT_LOG.md). Results then held per-seed averages only; Phase 7 added optional per-item values.
+
+## Phase 7 — Results analysis (✅ 2026-12-23)
+
+**Built**
+- Migration `…0700_results`: versioned `result_analyses` (computed statistics + interpretation).
+- Deterministic statistics (scipy): descriptives with 95% CIs; every treatment vs control per metric,
+  paired over items (per-item values) or seeds; McNemar for binary items, paired t-test (+ Wilcoxon);
+  Holm-adjusted p-values; effect sizes; warnings (power, identical seeds, design asks per-item).
+- Results contract: optional `per_item` values; the Coding agent is asked for them.
+- Results Analysis agent interprets the statistics; RES-001 number matching (the proposal's
+  "every number must match results.json"), RES-002 verdicts, RES-003 significance claims, RES-004
+  successful run only, RES-005/006 coverage and limitations, RES-007 units; up to two repairs.
+- Workflow: execute → analyse → run completed (`completed_through = results`); `start_from: "analysis"`
+  re-analyses without redoing anything; failed runs are never analysed.
+- API: analyses list and detail. UI: Results tab (summary, hypothesis verdicts with their test, interval
+  charts per metric with hover, statistics table, warnings, limitations, conclusions, RES rule trace);
+  the run card continues to and re-runs the analysis.
+
+**Verification:** backend 231 tests (+3 live E2B), frontend 76; lint, strict types and build pass,
+including a test that a fabricated number is rejected. Live with Groq on the verification project (see
+DEVELOPMENT_LOG.md): 1 of 3 comparisons significant (latency), all RES errors passing.
+
+**Open:** the verification run's results are seed-level only (3 seeds), so its tests have little power;
+re-running the code under the new contract would give per-question tests. Charts are for the screen;
+report figures come with Phase 8.

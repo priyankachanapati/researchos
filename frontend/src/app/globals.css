@@ -48,6 +48,12 @@
   --chart-4: oklch(0.75 0.14 75);
   --chart-5: oklch(0.62 0.18 15);
 
+  /* experiment conditions (categorical, fixed order: control, treatment 1, treatment 2);
+     validated with the dataviz palette checks against the card surface */
+  --series-1: #5360de;
+  --series-2: #dd4c62;
+  --series-3: #00a6ae;
+
   --sidebar: oklch(0.975 0.003 80);
   --sidebar-foreground: oklch(0.3 0.012 60);
   --sidebar-primary: oklch(0.48 0.2 274);
@@ -89,6 +95,10 @@
   --chart-3: oklch(0.76 0.13 158);
   --chart-4: oklch(0.8 0.13 75);
   --chart-5: oklch(0.7 0.16 15);
+
+  --series-1: #7587f3;
+  --series-2: #e75e70;
+  --series-3: #10a6ad;
 
   --sidebar: oklch(0.17 0.006 60);
   --sidebar-foreground: oklch(0.88 0.005 80);

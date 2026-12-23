@@ -146,7 +146,7 @@ class EvidencePassage(BaseModel):
 class StartRunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    start_from: Literal["auto", "planning", "literature", "gaps", "design", "coding"] = "auto"
+    start_from: Literal["auto", "planning", "literature", "gaps", "design", "coding", "analysis"] = "auto"
 
 
 # ----------------------------------------------------------------------------- gaps (Phase 5)

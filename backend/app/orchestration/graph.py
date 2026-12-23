@@ -1,9 +1,12 @@
-"""The research workflow as a LangGraph state machine (Phases 3–4).
+"""The research workflow as a LangGraph state machine (Phases 3–7).
 
-    START ─(new plan)─▶ plan → review ──approved──▶ approve_plan → literature → synthesis → END
-      │                          │ └──rejected──▶ close → END
-      │                          └──revision requested──▶ plan (with the researcher's feedback)
-      └─(continue from an approved plan)──────────────────────────▶ literature
+    START ─▶ plan → review ◆ → approve_plan → literature → synthesis → gaps → gap_review ◆
+             → select_gap → design → design_review ◆ → coding → code_review ◆ → execute
+             → analyse → END
+    ◆ gates: approve → next stage · request changes → redo that stage with feedback ·
+             reject → close → END.
+    A run may also start at literature, gaps, design, coding or analysis when the earlier
+    artifacts exist for the current question.
 
 `review` calls LangGraph's `interrupt()`: the run is checkpointed in Postgres and the worker
 job ends, so nothing waits in memory while a human decides. The decision arrives later as a
@@ -42,6 +45,7 @@ from app.db.models import (
 from app.db.session import Database
 from app.llm.client import LLMNotConfiguredError, StructuredLLM
 from app.orchestration import store
+from app.orchestration.analysis_stage import run_analysis
 from app.orchestration.experiment_stage import (
     ExperimentError,
     ExperimentToolkit,
@@ -66,6 +70,8 @@ DESIGN_STAGE = ResearchStage.experiment_design
 CODING_STAGE = ResearchStage.coding
 DESIGN_AGENT = "design-agent"
 CODING_AGENT = "coding-agent"
+RESULTS_STAGE = ResearchStage.results
+ANALYSIS_AGENT = "analysis-agent"
 
 
 class WorkflowState(TypedDict, total=False):
@@ -86,6 +92,7 @@ class WorkflowState(TypedDict, total=False):
     design_feedback: str | None
     code_id: str | None
     code_feedback: str | None
+    execution_id: str | None
 
 
 @dataclass
@@ -1005,23 +1012,82 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
                 f"The experiment run {execution.status}: {'; '.join(execution.problems)[:500]}"
             )
         async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            await store.set_run(s, ref.run_id, completed_through=CODING_STAGE)
+        return {"execution_id": str(execution.id)}
+
+    async def analyse_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        if deps.llm is None:
+            raise LLMNotConfiguredError(
+                "No model credentials are configured (GROQ_API_KEY or GEMINI_API_KEY)."
+            )
+        execution_id = uuid.UUID(str(state["execution_id"]))
+        stage_id = await _begin(ref, RESULTS_STAGE, ANALYSIS_AGENT, "Analysing the results")
+
+        async def on_repair(attempt: int, violations: list[Evaluation]) -> None:
+            async with db.system_transaction(actor_type="agent", actor_id=ANALYSIS_AGENT) as s:
+                await store.emit(
+                    s,
+                    ref,
+                    agent=ANALYSIS_AGENT,
+                    type="rules.repair",
+                    stage=RESULTS_STAGE,
+                    message=f"Symbolic checks failed ({', '.join(v.rule.id for v in violations)}); "
+                    "repairing the analysis",
+                    payload={"attempt": attempt, "violations": [v.to_dict() for v in violations]},
+                )
+
+        try:
+            analysis = await run_analysis(
+                db=db,
+                llm=deps.llm,
+                rules=deps.rules,
+                ref=ref,
+                stage_id=stage_id,
+                execution_id=execution_id,
+                on_repair=on_repair,
+            )
+        except Exception as exc:
+            await _fail(ref, stage_id, RESULTS_STAGE, ANALYSIS_AGENT, exc)
+            raise
+        significant = sum(1 for c in analysis.statistics["comparisons"] if c.get("significant"))
+        total = len(analysis.statistics["comparisons"])
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            failing = await store.failing_rules(s, analysis.id)
+            await store.finish_stage(
+                s, stage_id, StageStatus.succeeded, output_type="result_analysis", output_id=analysis.id
+            )
+            await store.emit(
+                s,
+                ref,
+                agent=ANALYSIS_AGENT,
+                type="analysis.created",
+                stage=RESULTS_STAGE,
+                message=f"Results analysis v{analysis.version}: {significant} of {total} comparison(s) "
+                "significant"
+                + (" · all checks passed" if not failing else f" · {', '.join(failing)} failing"),
+                payload={
+                    "analysis_id": str(analysis.id),
+                    "version": analysis.version,
+                    "failing_rules": failing,
+                },
+            )
             await store.set_run(
                 s,
                 ref.run_id,
                 status=RunStatus.completed,
-                completed_through=CODING_STAGE,
+                completed_through=RESULTS_STAGE,
                 finished_at=store.now(),
             )
-            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, CODING_STAGE)
+            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, RESULTS_STAGE)
             await store.emit(
                 s,
                 ref,
                 agent=ENGINE,
                 type="run.completed",
-                stage=CODING_STAGE,
-                message="Experiment executed; results.json is stored. "
-                "Results analysis arrives in the next phase.",
-                payload={"execution_id": str(execution.id)},
+                stage=RESULTS_STAGE,
+                message="Results analysed. The report arrives in the next phase.",
+                payload={"analysis_id": str(analysis.id)},
             )
         return {}
 
@@ -1062,8 +1128,12 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
         kind = (state.get("decision") or {}).get("decision")
         return {"approve": "approve_plan", "request_revision": "plan", "reject": "close"}[str(kind)]  # type: ignore[return-value]
 
-    def route_start(state: WorkflowState) -> Literal["plan", "literature", "gaps", "design", "coding"]:
+    def route_start(
+        state: WorkflowState,
+    ) -> Literal["plan", "literature", "gaps", "design", "coding", "analyse"]:
         start = state.get("start_from")
+        if start == "analysis":
+            return "analyse"
         return start if start in ("literature", "gaps", "design", "coding") else "plan"  # type: ignore[return-value]
 
     def route_design(state: WorkflowState) -> Literal["coding", "design", "close"]:
@@ -1092,11 +1162,19 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     g.add_node("coding", coding_node)
     g.add_node("code_review", code_review_node)
     g.add_node("execute", execute_node)
+    g.add_node("analyse", analyse_node)
     g.add_node("close", close_node)
     g.add_conditional_edges(
         START,
         route_start,
-        {"plan": "plan", "literature": "literature", "gaps": "gaps", "design": "design", "coding": "coding"},
+        {
+            "plan": "plan",
+            "literature": "literature",
+            "gaps": "gaps",
+            "design": "design",
+            "coding": "coding",
+            "analyse": "analyse",
+        },
     )
     g.add_edge("plan", "review")
     g.add_conditional_edges(
@@ -1118,6 +1196,7 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     g.add_conditional_edges(
         "code_review", route_code, {"execute": "execute", "coding": "coding", "close": "close"}
     )
-    g.add_edge("execute", END)
+    g.add_edge("execute", "analyse")
+    g.add_edge("analyse", END)
     g.add_edge("close", END)
     return g

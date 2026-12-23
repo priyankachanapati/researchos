@@ -12,6 +12,7 @@ import {
   api,
   kbApi,
   experimentsApi,
+  resultsApi,
   gapsApi,
   literatureApi,
   workflowApi,
@@ -431,6 +432,25 @@ export function useExperimentDetail(id: string | null, poll = false) {
     queryFn: () => experimentsApi.detail(getToken, id as string),
     enabled: ready && Boolean(id),
     refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function useAnalyses(projectId: string, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "analyses"],
+    queryFn: () => resultsApi.list(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function useAnalysisDetail(id: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["analysis", id],
+    queryFn: () => resultsApi.detail(getToken, id as string),
+    enabled: ready && Boolean(id),
   });
 }
 

@@ -7,7 +7,7 @@ import type { ProjectPaper, Run, SynthesisClaim } from "@/lib/api";
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const startMutate = vi.fn();
 let plans: ReturnType<typeof makePlan>[] = [];
-let experiments: { id: string; status: string; run_id: string }[] = [];
+const experiments: { id: string; status: string; run_id: string }[] = [];
 vi.mock("@/lib/queries", () => ({
   usePaperAbstract: () => ({ isPending: false, data: { abstract: "An abstract about fusion." } }),
   useProjectPlans: () => ({ data: plans }),

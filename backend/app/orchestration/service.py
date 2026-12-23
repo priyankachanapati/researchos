@@ -22,6 +22,7 @@ from app.db.models import (
     ACTIVE_RUN_STATUSES,
     Approval,
     ApprovalStatus,
+    Execution,
     Experiment,
     ExperimentCode,
     GapSet,
@@ -57,14 +58,15 @@ class StartOptions:
     llm_configured: bool
 
 
-StartFrom = Literal["auto", "planning", "literature", "gaps", "design", "coding"]
-_PIPELINE = ["planning", "literature", "synthesis", "gaps", "experiment_design", "coding"]
+StartFrom = Literal["auto", "planning", "literature", "gaps", "design", "coding", "analysis"]
+_PIPELINE = ["planning", "literature", "synthesis", "gaps", "experiment_design", "coding", "results"]
 STAGES_FROM = {
     "planning": _PIPELINE,
     "literature": _PIPELINE[1:],
     "gaps": _PIPELINE[3:],
     "design": _PIPELINE[4:],
     "coding": _PIPELINE[5:],
+    "analysis": _PIPELINE[6:],
 }
 QUEUED_NOTE = {
     "planning": "",
@@ -72,6 +74,7 @@ QUEUED_NOTE = {
     "gaps": " (continuing from the synthesis)",
     "design": " (continuing from the selected gap)",
     "coding": " (continuing from the approved experiment design)",
+    "analysis": " (re-analysing the latest successful experiment run)",
 }
 STAGE_OF = {
     "planning": "planning",
@@ -79,6 +82,7 @@ STAGE_OF = {
     "gaps": "gaps",
     "design": "experiment_design",
     "coding": "coding",
+    "analysis": "results",
 }
 
 
@@ -140,6 +144,23 @@ async def approved_experiment_for(s: Any, project_id: uuid.UUID, question_versio
     return found
 
 
+async def succeeded_execution_for(s: Any, experiment_id: uuid.UUID) -> Execution | None:
+    """The latest successful full run of approved code for this experiment design."""
+    found: Execution | None = await s.scalar(
+        select(Execution)
+        .join(ExperimentCode, ExperimentCode.id == Execution.code_id)
+        .where(
+            ExperimentCode.experiment_id == experiment_id,
+            ExperimentCode.status == "approved",
+            Execution.kind == "full",
+            Execution.status == "succeeded",
+        )
+        .order_by(Execution.created_at.desc())
+        .limit(1)
+    )
+    return found
+
+
 async def start_run(
     db: Database,
     user: AuthenticatedUser,
@@ -174,19 +195,26 @@ async def start_run(
         synthesis = await synthesis_for(s, project_id, question.version) if approved else None
         gap_set = await selected_gap_for(s, project_id, question.version) if synthesis else None
         experiment = await approved_experiment_for(s, project_id, question.version) if gap_set else None
+        execution = await succeeded_execution_for(s, experiment.id) if experiment else None
         needs = {
             "literature": (approved, "Approve a research plan for the current question first."),
             "gaps": (synthesis, "Complete a literature review and synthesis before identifying gaps."),
             "design": (gap_set, "Select a research gap before designing the experiment."),
             "coding": (experiment, "Approve an experiment design before generating code."),
+            "analysis": (
+                execution,
+                "Run the approved experiment code successfully before analysing results.",
+            ),
         }
         if start_from in needs and needs[start_from][0] is None:
             raise WorkflowError(409, needs[start_from][1])
-        if start_from in ("literature", "gaps", "design", "coding") and approved is None:
+        if start_from in ("literature", "gaps", "design", "coding", "analysis") and approved is None:
             raise WorkflowError(409, "Approve a research plan for the current question first.")
         if start_from == "auto":
             begin = (
-                "coding"
+                "analysis"
+                if execution
+                else "coding"
                 if experiment
                 else "design"
                 if gap_set
@@ -200,12 +228,19 @@ async def start_run(
             begin = start_from
         approved_id = str(approved.id) if (approved is not None and begin != "planning") else None
         synthesis_id = (
-            str(synthesis.id) if (synthesis is not None and begin in ("gaps", "design", "coding")) else None
+            str(synthesis.id)
+            if (synthesis is not None and begin in ("gaps", "design", "coding", "analysis"))
+            else None
         )
         selected_gap_id = (
-            str(gap_set.selected_gap_id) if (gap_set is not None and begin in ("design", "coding")) else None
+            str(gap_set.selected_gap_id)
+            if (gap_set is not None and begin in ("design", "coding", "analysis"))
+            else None
         )
-        experiment_id = str(experiment.id) if (experiment is not None and begin == "coding") else None
+        experiment_id = (
+            str(experiment.id) if (experiment is not None and begin in ("coding", "analysis")) else None
+        )
+        execution_id = str(execution.id) if (execution is not None and begin == "analysis") else None
 
     seed = random.SystemRandom().randrange(2**31)  # recorded for reproducibility (G10)
     try:
@@ -222,8 +257,15 @@ async def start_run(
                     "synthesis_id": synthesis_id,
                     "selected_gap_id": selected_gap_id,
                     "experiment_id": experiment_id,
+                    "execution_id": execution_id,
                     "stages": STAGES_FROM[begin],
-                    "rules": ["plan.toml v1", "literature.toml v1", "gaps.toml v1", "experiments.toml v1"],
+                    "rules": [
+                        "plan.toml v1",
+                        "literature.toml v1",
+                        "gaps.toml v1",
+                        "experiments.toml v1",
+                        "analysis.toml v1",
+                    ],
                 },
             )
             s.add(run)
@@ -239,6 +281,7 @@ async def start_run(
                     "synthesis_id": synthesis_id,
                     "selected_gap_id": selected_gap_id,
                     "experiment_id": experiment_id,
+                    "execution_id": execution_id,
                 },
             )
             await store.set_project_workflow(

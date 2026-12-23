@@ -192,7 +192,7 @@ function ExperimentBody({ project, latestRun }: { project: Project; latestRun: R
         <Card>
           <CardHeader>
             <CardTitle>Experiment results</CardTitle>
-            <CardDescription>The full run of the approved code; results.json validated against the design. Analysis arrives in Phase 7.</CardDescription>
+            <CardDescription>The full run of the approved code; results.json validated against the design. Its analysis is on the Results tab.</CardDescription>
           </CardHeader>
           <CardContent>
             <ExecutionCard execution={d.latest_execution} />

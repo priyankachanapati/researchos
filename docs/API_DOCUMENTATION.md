@@ -119,3 +119,11 @@ All owner-scoped; another user's ids return 404.
 | GET | `/v1/experiments/{id}` | `{experiment, gap_title, evaluations (DES-*), approval, code[] (versions), latest_execution}` |
 | GET | `/v1/experiment-code/{id}` | `{code (files, citations, attempts, ready), evaluations (CODE-*), approval, executions[]}` |
 | POST | `/v1/approvals/{id}/decision` | Design gate: approve blocked by APPROVAL-001 while DES errors fail. Code gate: approve blocked by CODEGATE-001 unless the code is ready |
+
+## Results analysis (Phase 7)
+
+| Method | Path | Response / notes |
+|---|---|---|
+| POST | `/v1/projects/{id}/runs` | `start_from` also `"analysis"` (409 unless the approved design has a successful full run); `auto` picks it when one exists |
+| GET | `/v1/projects/{id}/analyses` | Analysis versions, newest first: `{id, version, execution_id, experiment_id, rules_passed, model, created_at}` |
+| GET | `/v1/analyses/{id}` | `{analysis (statistics, content), experiment_title, experiment_version, design, execution, evaluations (RES-*)}`; 404 for other users |

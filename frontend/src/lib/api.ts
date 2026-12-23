@@ -494,7 +494,7 @@ export function isActiveRun(run: Pick<Run, "status"> | null | undefined): boolea
 
 // ----------------------------------------------------------------------------- literature (Phase 4)
 
-export type StartFrom = "auto" | "planning" | "literature" | "gaps" | "design" | "coding";
+export type StartFrom = "auto" | "planning" | "literature" | "gaps" | "design" | "coding" | "analysis";
 
 export interface PaperMeta {
   id: string;
@@ -826,4 +826,108 @@ export const experimentsApi = {
   list: (t: TokenGetter, projectId: string) => apiFetch<Experiment[]>(`/v1/projects/${enc(projectId)}/experiments`, t),
   detail: (t: TokenGetter, id: string) => apiFetch<ExperimentDetail>(`/v1/experiments/${enc(id)}`, t),
   code: (t: TokenGetter, id: string) => apiFetch<CodeDetail>(`/v1/experiment-code/${enc(id)}`, t),
+};
+
+// ---------------------------------------------------------------- results analysis (Phase 7)
+
+export interface Descriptive {
+  condition: string;
+  metric: string;
+  unit: "item" | "seed";
+  n: number;
+  mean: number | null;
+  sd: number | null;
+  ci95_low: number | null;
+  ci95_high: number | null;
+  seed_values: Record<string, number | null>;
+  seed_mean: number | null;
+}
+
+export interface Comparison {
+  id: string;
+  metric: string;
+  control: string;
+  treatment: string;
+  higher_is_better: boolean;
+  unit: "item" | "seed";
+  n: number;
+  control_mean: number | null;
+  treatment_mean: number | null;
+  mean_difference: number | null;
+  difference_ci95_low: number | null;
+  difference_ci95_high: number | null;
+  relative_difference_pct: number | null;
+  ratio: number | null;
+  effect_size_dz: number | null;
+  test: string | null;
+  statistic: number | null;
+  p_value: number | null;
+  p_adjusted: number | null;
+  wilcoxon_p?: number | null;
+  discordant?: { control_only: number; treatment_only: number };
+  note: string | null;
+  direction: "higher" | "lower" | "no_difference";
+  significant: boolean;
+  treatment_better: boolean | null;
+}
+
+export interface ResultStatistics {
+  alpha: number;
+  correction: string;
+  control: string;
+  treatments: string[];
+  metrics: string[];
+  design_test: string;
+  descriptives: Descriptive[];
+  comparisons: Comparison[];
+  warnings: string[];
+  hypothesis_comparisons: Record<string, string[]>;
+}
+
+export interface HypothesisFinding {
+  hypothesis_id: string;
+  comparison_id: string;
+  expected_direction: "increase" | "decrease" | "change";
+  verdict: "supported" | "not_supported" | "inconclusive";
+  interpretation: string;
+}
+
+export interface AnalysisContent {
+  summary: string;
+  findings: HypothesisFinding[];
+  unexpected_outcomes: string[];
+  limitations: string[];
+  conclusions: string[];
+  repairs: string[][];
+}
+
+export interface AnalysisSummary {
+  id: string;
+  version: number;
+  execution_id: string;
+  experiment_id: string;
+  rules_passed: boolean;
+  model: string | null;
+  created_at: string;
+}
+
+export interface Analysis extends AnalysisSummary {
+  project_id: string;
+  run_id: string | null;
+  statistics: ResultStatistics;
+  content: AnalysisContent;
+}
+
+export interface AnalysisDetail {
+  analysis: Analysis;
+  experiment_title: string | null;
+  experiment_version: number | null;
+  design: ExperimentDesign | null;
+  execution: Execution | null;
+  evaluations: RuleEvaluation[];
+}
+
+export const resultsApi = {
+  list: (t: TokenGetter, projectId: string) => apiFetch<AnalysisSummary[]>(`/v1/projects/${enc(projectId)}/analyses`, t),
+  detail: (t: TokenGetter, id: string) => apiFetch<AnalysisDetail>(`/v1/analyses/${enc(id)}`, t),
 };

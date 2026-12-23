@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 6): 217 backend (+3 live E2B, skipped without a key) + 71 frontend tests, all passing
+## Current suites (through Phase 7): 231 backend (+3 live E2B, skipped without a key) + 76 frontend tests, all passing
 
 | Suite | What it proves |
 |---|---|
@@ -47,6 +47,8 @@ issues.
 | `test_experiment_units.py` | Static checks: clean code passes; 12 escape attempts blocked (socket, aliased subprocess, urllib, requests, threading, os.system, eval, `__import__`, rmtree, unknown package, /etc/passwd, ~/.ssh); missing seeds/results/smoke; results contract; DES rules; execution classification; E2B runner with a mocked SDK (network off, only SMOKE passed, sandbox destroyed on success, timeout and crash). |
 | `test_dataset_export.py` | KB retrieval export: files, row/embedding alignment, float16 shapes, cache reuse. |
 | `orchestration/test_experiment_flow.py` | Design → code (static repair, smoke) → code gate → full run; failing code blocked by CODEGATE-001 then revised; design breaking DES-002 blocked by APPROVAL-001; full-run failure fails the run and keeps the record; missing sandbox fails clearly; unreachable sandbox retried then failed; code gate switched off; resume from design without redoing earlier stages; RLS hides experiments from other users. |
+| `test_analysis_units.py` | Statistics against scipy (paired t-test over items, exact McNemar on binary items, seed fallback with warnings, Holm adjustment, identical / constant / single-unit inputs, alpha parsing, per-item design mismatch incl. Unicode hyphens); per_item contract; number matching (rounding, percentages, "p <" thresholds, "1" for 0.97 rejected, CI level); **a fabricated number is rejected (RES-001)**; verdicts vs tests (RES-002); significance claims incl. negations (RES-003); failed run (RES-004); warnings; the agent repairs a fabricated draft. |
+| `orchestration/test_analysis_flow.py` | Real Postgres + graph: full run → analysis with per-item McNemar; a fabricated, over-claiming first draft is repaired (RES-001/002/003); all RES rules stored; re-analysis from `start_from: "analysis"` redoes nothing else; one-seed results give no test; a failed full run is never analysed and blocks `analysis` (409); RLS hides analyses. |
 | `sandbox/test_e2b_live.py` | **Live E2B** (needs `E2B_API_KEY`): outbound network blocked, no secrets in env, timeout enforced, data files and scientific stack available. |
 | `test_schema_alignment.py` | ORM models match migrations; every public table has RLS enabled. |
 | `frontend/src/lib/__tests__/validation-format.test.ts` | zod limits equal the API's, trimming, relative time, audit descriptions derived only from diffs, list query strings. |
@@ -57,6 +59,7 @@ issues.
 | `frontend/src/components/literature/__tests__/literature.test.tsx` | Paper card (verification, full text, similarity, sources, DOI link, verified vs unverified quotes, author-stated vs inferred limitations, exclusion reason, lazy abstract), claim list (grouping, evidence, reclassification disclosed), run control continue/re-plan and the question-version guard. |
 | `frontend/src/components/gaps/__tests__/gaps.test.tsx` | Gap card (assigned vs proposed type, reason, author-stated evidence, counter-evidence, warnings, logged search), selection panel (choose before approving, chosen id sent, feedback required, decided state), run control continue/redo and gap banner. |
 | `frontend/src/components/experiments/__tests__/experiments.test.tsx` | Design view, execution card (results table, failures), code view (files, citations, attempts, smoke run), blocked code gate allowing revision. |
+| `frontend/src/components/results/__tests__/results.test.tsx` | Formatting never shows a tiny p as 0; interval chart direct labels and hover tooltip (mean, 95% CI, n); comparison table states significance only from the adjusted p-value and shows why no test ran. |
 | `frontend/src/lib/__tests__/api.test.ts` | Bearer token attached, no call without a session, FastAPI error and validation messages surfaced, network failure and 204 handled. |
 
 ## Planned (per phase)

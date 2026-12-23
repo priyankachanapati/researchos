@@ -719,3 +719,195 @@ CHECKS: dict[str, CheckFn] = {
     "smoke_run_succeeded": smoke_run_succeeded,
     "code_ready_for_approval": code_ready_for_approval,
 }
+
+
+# ============================================================================ results analysis (Phase 7)
+
+_NEGATED_SIGNIFICANCE = re.compile(
+    r"\b(?:not|no|non|nor|never|without|lack(?:s|ed)?|fail(?:s|ed)? to (?:reach|achieve)|did not reach|"
+    r"insignificant)\b[^.;]{0,40}?signific|non-?significan|insignifican",
+    re.IGNORECASE,
+)
+_SIGNIFICANCE = re.compile(
+    r"\bsignificant(?:ly)?\b|\b(?:reach|achiev|attain)\w*\s+(?:statistical\s+)?significance",
+    re.IGNORECASE,
+)
+
+
+def _metric_terms(metric: str) -> set[str]:
+    words = {w for w in re.split(r"[^a-z]+", metric.lower()) if len(w) >= 4}
+    return {metric.lower(), metric.replace("_", " ").lower(), *words}
+
+
+def _sentences(text: str) -> list[str]:
+    return [s for s in re.split(r"(?<=[.;!?])\s+", text or "") if s.strip()]
+
+
+def _positive_significance(sentence: str) -> bool:
+    if not _SIGNIFICANCE.search(sentence):
+        return False
+    stripped = _NEGATED_SIGNIFICANCE.sub("", sentence)
+    return bool(_SIGNIFICANCE.search(stripped))
+
+
+def analysis_numbers_match(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.agents.analysis import analysis_texts
+    from app.analysis.numbers import unmatched_numbers
+
+    pct = ctx.get("percent_numbers")
+    bad = unmatched_numbers(
+        analysis_texts(d),
+        set(ctx.get("allowed_numbers") or ()),
+        ctx.get("p_values") or [],
+        set(pct) if pct is not None else None,
+    )
+    if bad:
+        listing = "; ".join(f"{m.text!r} in {m.field}" for m in bad[:8])
+        return CheckResult(
+            False,
+            f"{len(bad)} number(s) match nothing in results.json, the statistics or the design: {listing}.",
+            {"unmatched": [{"text": m.text, "field": m.field} for m in bad]},
+        )
+    return CheckResult(True, "Every number traces to results.json, the statistics or the design.")
+
+
+def analysis_verdicts_consistent(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    comparisons: Mapping[str, Mapping[str, Any]] = ctx.get("comparisons") or {}
+    mapping: Mapping[str, list[str]] = ctx.get("mapping") or {}
+    problems: list[str] = []
+    for f in d.findings:
+        comp = comparisons.get(f.comparison_id)
+        if comp is None:
+            problems.append(f"{f.hypothesis_id}: comparison {f.comparison_id!r} does not exist")
+            continue
+        if f.comparison_id not in mapping.get(f.hypothesis_id, []):
+            problems.append(f"{f.hypothesis_id}: {f.comparison_id} does not test this hypothesis")
+            continue
+        observed = {"higher": "increase", "lower": "decrease"}.get(comp.get("direction", ""), "none")
+        matches = observed != "none" and f.expected_direction in (observed, "change")
+        if comp.get("significant"):
+            if matches and f.verdict != "supported":
+                problems.append(
+                    f"{f.hypothesis_id}: the difference is significant in the predicted direction, so the "
+                    f"verdict must be 'supported', not '{f.verdict}'"
+                )
+            if not matches and f.verdict != "not_supported":
+                problems.append(
+                    f"{f.hypothesis_id}: the significant difference goes against the prediction "
+                    f"({observed}), so the verdict must be 'not_supported'"
+                )
+        elif f.verdict == "supported":
+            p = comp.get("p_adjusted")
+            problems.append(
+                f"{f.hypothesis_id}: 'supported' needs a significant result, but the adjusted p-value is "
+                + (f"{p:.4g}" if isinstance(p, float) else "unavailable")
+            )
+    if problems:
+        return CheckResult(False, "; ".join(problems[:6]) + ".", {"problems": problems})
+    return CheckResult(True, "Every verdict agrees with its test and direction.")
+
+
+def analysis_no_unsupported_significance(
+    d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]
+) -> CheckResult:
+    from app.agents.analysis import analysis_texts
+
+    comparisons: Mapping[str, Mapping[str, Any]] = ctx.get("comparisons") or {}
+    mapping: Mapping[str, list[str]] = ctx.get("mapping") or {}
+    significant = [c for c in comparisons.values() if c.get("significant")]
+    sig_terms = {t for c in significant for t in _metric_terms(c["metric"])}
+    sig_terms |= {
+        h.lower() for h, ids in mapping.items() if any(comparisons.get(i, {}).get("significant") for i in ids)
+    }
+    all_terms = {t for c in comparisons.values() for t in _metric_terms(c["metric"])}
+    all_terms |= {h.lower() for h in mapping}
+    finding_comp = {
+        f"finding {i} ({f.hypothesis_id})": f.comparison_id for i, f in enumerate(d.findings, start=1)
+    }
+    problems: list[str] = []
+    for field, text in analysis_texts(d).items():
+        for sentence in _sentences(text):
+            if not _positive_significance(sentence):
+                continue
+            low = sentence.lower()
+            if field in finding_comp:
+                comp = comparisons.get(finding_comp[field], {})
+                mentioned_sig = any(t in low for t in sig_terms)
+                if not comp.get("significant") and not mentioned_sig:
+                    problems.append(
+                        f"{field} claims significance for a non-significant comparison: {sentence[:120]!r}"
+                    )
+                continue
+            if not significant:
+                problems.append(
+                    f"{field} claims significance but no comparison is significant: {sentence[:120]!r}"
+                )
+            elif not any(t in low for t in sig_terms):
+                named_other = any(t in low for t in all_terms)
+                problems.append(
+                    f"{field} claims significance "
+                    + (
+                        "for a non-significant result"
+                        if named_other
+                        else "without naming the significant result"
+                    )
+                    + f": {sentence[:120]!r}"
+                )
+    if problems:
+        return CheckResult(False, "; ".join(problems[:5]) + ".", {"problems": problems})
+    return CheckResult(True, "Significance is claimed only where the adjusted p-value is below alpha.")
+
+
+def analysis_requires_successful_run(
+    d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]
+) -> CheckResult:
+    status = ctx.get("execution_status")
+    if status != "succeeded":
+        return CheckResult(False, f"The full run {status or 'is missing'}; there are no results to analyse.")
+    return CheckResult(True, "The full run succeeded and results.json passed validation.")
+
+
+def analysis_covers_hypotheses(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    mapping: Mapping[str, list[str]] = ctx.get("mapping") or {}
+    covered = {f.hypothesis_id for f in d.findings}
+    missing = sorted(h for h, ids in mapping.items() if ids and h not in covered)
+    if missing:
+        return CheckResult(False, f"No finding for {', '.join(missing)}.", {"missing": missing})
+    return CheckResult(True, "Every testable hypothesis has a finding.")
+
+
+def analysis_states_limitations(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not [x for x in d.limitations if x.strip()]:
+        warned = bool(ctx.get("warnings"))
+        return CheckResult(
+            False,
+            "No limitations are listed" + (" although the statistics carry warnings." if warned else "."),
+        )
+    return CheckResult(True, f"{len(d.limitations)} limitation(s) stated.")
+
+
+def statistics_enough_units(s: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    need = int(params.get("min_units", 5))
+    weak = [c for c in s.get("comparisons", []) if c.get("n", 0) < need]
+    if weak:
+        units = sorted({c["unit"] for c in weak})
+        return CheckResult(
+            False,
+            f"{len(weak)} comparison(s) rest on fewer than {need} paired {'/'.join(units)}s "
+            f"(e.g. {weak[0]['id']}, n = {weak[0]['n']}); a null result there says little.",
+            {"comparisons": [c["id"] for c in weak]},
+        )
+    return CheckResult(True, f"Every comparison has at least {need} paired units.")
+
+
+CHECKS.update(
+    {
+        "analysis_numbers_match": analysis_numbers_match,
+        "analysis_verdicts_consistent": analysis_verdicts_consistent,
+        "analysis_no_unsupported_significance": analysis_no_unsupported_significance,
+        "analysis_requires_successful_run": analysis_requires_successful_run,
+        "analysis_covers_hypotheses": analysis_covers_hypotheses,
+        "analysis_states_limitations": analysis_states_limitations,
+        "statistics_enough_units": statistics_enough_units,
+    }
+)

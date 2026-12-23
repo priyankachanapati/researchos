@@ -2,8 +2,12 @@
 
 Every experiment writes `results.json` in its working directory:
 
-    {"conditions": [{"name": "<condition>", "seed": <int>, "metrics": {"<metric>": <number>, ...}}, ...],
+    {"conditions": [{"name": "<condition>", "seed": <int>, "metrics": {"<metric>": <number>, ...},
+                     "per_item": {"<item id>": {"<metric>": <number>, ...}, ...}}, ...],
      "notes": "<optional free text>"}
+
+`per_item` (optional, Phase 7) holds the metric for each evaluated item (question, example)
+so results analysis can run paired tests over items instead of over a handful of seeds.
 
 `validate_results` checks the file against the approved design: every design condition and
 metric must appear, values must be finite numbers, and nothing undeclared may be reported.
@@ -17,7 +21,13 @@ CONTRACT_TEXT = """Write results.json in the working directory with exactly this
 {"conditions": [{"name": "<condition name from the design>", "seed": <int>,
                  "metrics": {"<metric name from the design>": <finite number>, ...}}, ...],
  "notes": "<optional>"}
-One entry per (condition, seed). Use exactly the condition and metric names of the design."""
+One entry per (condition, seed). Use exactly the condition and metric names of the design.
+When a metric is computed per evaluated item (a question, an example, a document), also include
+"per_item": {"<item id>": {"<metric>": <finite number>, ...}, ...} in each entry, keyed by the
+item's id from the dataset, so the analysis can pair conditions item by item. Aggregate metrics
+(e.g. accuracy over a test set) may be omitted from per_item."""
+
+MAX_ITEMS = 20_000
 
 
 def design_conditions(design: dict[str, Any]) -> list[str]:
@@ -55,6 +65,9 @@ def validate_results(results: Any, design: dict[str, Any]) -> list[str]:
         if not isinstance(values, dict) or not values:
             problems.append(f"conditions[{i}].metrics must be a non-empty object")
             continue
+        per_item = entry.get("per_item")
+        if per_item is not None:
+            problems.extend(_check_per_item(per_item, i, metrics))
         for metric, value in values.items():
             if metric not in metrics:
                 problems.append(f"conditions[{i}] reports undeclared metric {metric!r}")
@@ -71,3 +84,23 @@ def validate_results(results: Any, design: dict[str, Any]) -> list[str]:
         if m not in seen_metrics:
             problems.append(f"design metric {m!r} is missing from results.json")
     return problems[:20]
+
+
+def _finite(value: Any) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _check_per_item(per_item: Any, i: int, metrics: list[str]) -> list[str]:
+    if not isinstance(per_item, dict):
+        return [f"conditions[{i}].per_item must be an object keyed by item id"]
+    if len(per_item) > MAX_ITEMS:
+        return [f"conditions[{i}].per_item has more than {MAX_ITEMS} items"]
+    for item_id, values in per_item.items():
+        if not isinstance(values, dict) or not values:
+            return [f"conditions[{i}].per_item[{item_id!r}] must be a non-empty object of metrics"]
+        for metric, value in values.items():
+            if metric not in metrics:
+                return [f"conditions[{i}].per_item[{item_id!r}] reports undeclared metric {metric!r}"]
+            if not _finite(value):
+                return [f"conditions[{i}].per_item[{item_id!r}].{metric} is not a finite number"]
+    return []

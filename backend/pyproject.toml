@@ -19,6 +19,7 @@ dependencies = [
   "google-genai>=3.12.0",
   "pymupdf>=2.3",
   "e2b-code-interpreter>=2.11.15",
+  "scipy>=1.18.1",
 ]
 
 [dependency-groups]
@@ -63,6 +64,7 @@ ignore = ["S101", "RUF001", "RUF002"]  # asserts; "›" is our intentional headi
 "app/rag/parsers.py" = ["E501"]
 "tests/test_dataset_export.py" = ["E501"]  # SQL fixtures read better unwrapped
 "tests/sandbox/test_e2b_live.py" = ["E501"]  # generated-code fixtures  # directive tables kept on few lines
+"tests/test_analysis_units.py" = ["E501"]  # analysis prose fixtures read better unwrapped
 
 [tool.mypy]
 python_version = "3.12"

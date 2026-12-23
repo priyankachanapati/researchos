@@ -151,17 +151,42 @@ describe("next step after a selected gap and an approved design", () => {
     finished_at: null, created_at: new Date().toISOString(), ...o,
   });
 
-  it("re-runs code from the approved design and offers every earlier stage to redo", async () => {
+  it("continues to the analysis after a run and offers every earlier stage to redo", async () => {
     plans = [makePlan({ status: "approved", run_id: "run-1" })];
     experiments = [{ id: "e1", status: "approved", run_id: "run-1" }];
     const user = userEvent.setup();
     render(<RunControl project={project} runs={[run()]} loading={false} />);
     expect(screen.getByRole("link", { name: "See the results" })).toHaveAttribute("href", `/projects/${project.id}/experiment`);
-    await user.click(screen.getByRole("button", { name: /Re-run code & experiment/ }));
-    expect(startMutate.mock.calls[0][0]).toBe("coding");
+    await user.click(screen.getByRole("button", { name: /Continue: results analysis/ }));
+    expect(startMutate.mock.calls[0][0]).toBe("analysis");
     await user.click(screen.getByRole("button", { name: /Redo an earlier stage/ }));
     const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
-    expect(items).toEqual(["Redo experiment design", "Redo gap identification", "Redo literature review", "Re-plan"]);
+    expect(items).toEqual([
+      "Re-run code & experiment",
+      "Redo experiment design",
+      "Redo gap identification",
+      "Redo literature review",
+      "Re-plan",
+    ]);
+  });
+
+  it("offers re-analysis once results are analysed and links to the Results tab", async () => {
+    plans = [makePlan({ status: "approved", run_id: "run-1" })];
+    experiments = [{ id: "e1", status: "approved", run_id: "run-1" }];
+    const user = userEvent.setup();
+    render(<RunControl project={project} runs={[run({ current_stage: "results", completed_through: "results" })]} loading={false} />);
+    expect(screen.getByRole("link", { name: "See the results" })).toHaveAttribute("href", `/projects/${project.id}/results`);
+    await user.click(screen.getByRole("button", { name: /Re-analyse results/ }));
+    expect(startMutate.mock.calls[0][0]).toBe("analysis");
+  });
+
+  it("continues with code when the design is approved but nothing has run", async () => {
+    plans = [makePlan({ status: "approved", run_id: "run-1" })];
+    experiments = [{ id: "e1", status: "approved", run_id: "run-1" }];
+    const user = userEvent.setup();
+    render(<RunControl project={project} runs={[run({ completed_through: "experiment_design" })]} loading={false} />);
+    await user.click(screen.getByRole("button", { name: /Continue: code & experiment/ }));
+    expect(startMutate.mock.calls[0][0]).toBe("coding");
   });
 
   it("points at the experiment tab while the design waits for approval", () => {

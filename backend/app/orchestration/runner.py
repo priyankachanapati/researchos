@@ -103,6 +103,7 @@ class WorkflowRunner:
                     "synthesis_id": job.payload.get("synthesis_id"),
                     "selected_gap_id": job.payload.get("selected_gap_id"),
                     "experiment_id": job.payload.get("experiment_id"),
+                    "execution_id": job.payload.get("execution_id"),
                 }
             )
         elif job.kind == "run.resume":

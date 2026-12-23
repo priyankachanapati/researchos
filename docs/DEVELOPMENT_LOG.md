@@ -317,3 +317,35 @@ search + reranker), so it says nothing about that.
 
 **Gap for Phase 7:** the results.json contract stores per-seed averages only; per-question values are
 needed for the paired test the design names.
+
+## 2026-12-23 — Phase 7 (Results analysis)
+
+**Built:** deterministic statistics (`app/analysis/statistics.py`, scipy added as approved in the
+proposal's stack), number matching (`app/analysis/numbers.py`), the Results Analysis agent, RES-001…007,
+`result_analyses` (migration `…0700_results`), the `analyse` graph node and `start_from: "analysis"`,
+analyses API, and the Results tab (interval charts with a palette validated for colour-vision
+deficiency in light and dark mode, statistics table, verdicts, warnings, rule trace). The results
+contract gained optional `per_item` values so tests can pair items rather than a few seeds.
+
+**Design decision:** the agent never computes; it receives the statistics and only interprets them.
+Verdicts are checked against the tests (RES-002), so "supported" is impossible without a significant
+result in the predicted direction.
+
+**Live run (Groq, verification project, existing E2B results: 3 seeds, no per-item values)**
+- v1: the first draft wrote "95%" (the CI level) and was repaired, so RES-001 rejected a legitimate
+  label. The final text also claimed the tests "match" the design, although the design asked for a
+  per-query test and only seed-level values existed.
+- Fixes: the confidence level is a known statistic and may be written as a percentage; the statistics
+  now warn when the design names a per-item test but only seeds are available. Two more live misses
+  were fixed and tested: the model wrote "95 %" with a narrow no-break space, and the design wrote
+  "per‑query" with a non-breaking hyphen (U+2011).
+- v2 hit a Groq rate limit on the second repair; Gemini answered (fallback worked), but "95" still
+  failed, which led to the fixes above.
+- **v3: all RES errors passed on the first draft.** Latency increase significant (3.32 vs 0.364 ms,
+  Holm-adjusted p = 0.0035); coverage (0.919 vs 0.968, adjusted p = 0.070) and precision (0.138 vs
+  0.141, adjusted p = 0.37) not significant and reported as inconclusive because only three seed-level
+  pairs exist; the per-item mismatch appears as a limitation. RES-007 warns about low power.
+
+**Reviewing the output found** one phrase the rules cannot catch: H3's interpretation says the t-test
+"matches the design", which is true of the test but not of its unit; the limitations state the
+mismatch correctly.

@@ -133,3 +133,12 @@ SELECT-only grants with owner policies; audit trigger on `gap_sets`.
 | `executions` | Every sandbox run | kind smoke / full; status succeeded / failed / timeout / invalid_results / error; exit code, stdout/stderr tails, validated results, problems, sandbox id, provider, duration, timeout |
 
 SELECT-only grants with owner policies; audit triggers on `experiments` and `experiment_code`.
+
+## Implemented (migration `20261223000700_results`)
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `result_analyses` | Versioned analyses of a successful full run | Unique `(project_id, version)`; `execution_id`, `experiment_id`; `statistics` (computed: descriptives, comparisons, Holm-adjusted p-values, warnings, hypothesis → comparisons); `content` (the agent's interpretation + repairs); `rules_passed` |
+
+SELECT-only grant with an owner policy; audit trigger. Rule results (RES-001…007) live in
+`rule_evaluations` with `target_type = result_analysis`.

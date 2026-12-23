@@ -14,6 +14,7 @@ import {
   Loader2,
   Play,
   RotateCcw,
+  ChartNoAxesColumn,
   Square,
   Telescope,
 } from "lucide-react";
@@ -68,7 +69,7 @@ export function hasReviewForQuestion(project: Project, runs: Run[] | undefined):
       runs?.some(
         (r) =>
           r.question_version === version &&
-          ["synthesis", "gaps", "experiment_design", "coding"].includes(r.completed_through ?? ""),
+          ["synthesis", "gaps", "experiment_design", "coding", "results"].includes(r.completed_through ?? ""),
       ),
   );
 }
@@ -79,6 +80,7 @@ const STAGE_RUNNING_COPY: Partial<Record<NonNullable<Run["current_stage"]>, { te
   gaps: { text: "The gap agent is identifying gaps and checking each against the literature.", tab: "gaps" },
   experiment_design: { text: "The design agent is designing the experiment.", tab: "experiment" },
   coding: { text: "The coding agent is writing and smoke-testing the code in the sandbox, or the experiment is running.", tab: "experiment" },
+  results: { text: "The analysis agent is interpreting the computed statistics.", tab: "results" },
 };
 
 const GATE_COPY: Partial<Record<NonNullable<Run["current_stage"]>, { title: string; hint: string; tab: string }>> = {
@@ -88,7 +90,7 @@ const GATE_COPY: Partial<Record<NonNullable<Run["current_stage"]>, { title: stri
   coding: { title: "The experiment code is ready for your review.", hint: "Approve it to run the full experiment in the sandbox.", tab: "experiment" },
 };
 
-const AFTER = ["gaps", "experiment_design", "coding"];
+const AFTER = ["gaps", "experiment_design", "coding", "results"];
 
 /** The furthest completed work for the current question decides the next step. */
 export function nextSteps(
@@ -104,14 +106,19 @@ export function nextSteps(
   const gapSelected = reviewed && Boolean(runs?.some((r) => current(r) && AFTER.includes(r.completed_through ?? "")));
   const designApproved =
     gapSelected && Boolean(experiments?.some((e) => e.status === "approved" && runs?.some((r) => r.id === e.run_id && current(r))));
-  const ranCode = Boolean(runs?.some((r) => current(r) && r.completed_through === "coding"));
+  // a run is only marked completed through coding/results after a successful full run
+  const ranCode = designApproved && Boolean(runs?.some((r) => current(r) && ["coding", "results"].includes(r.completed_through ?? "")));
+  const analysed = Boolean(runs?.some((r) => current(r) && r.completed_through === "results"));
   const redo: { from: StartFrom; label: string }[] = [];
+  if (ranCode) redo.push({ from: "coding", label: "Re-run code & experiment" });
   if (designApproved) redo.push({ from: "design", label: "Redo experiment design" });
   if (gapSelected) redo.push({ from: "gaps", label: "Redo gap identification" });
   if (reviewed) redo.push({ from: "literature", label: "Redo literature review" });
   if (continuable) redo.push({ from: "planning", label: "Re-plan" });
-  const next = designApproved
-    ? { from: "coding" as const, label: ranCode ? "Re-run code & experiment" : "Continue: code & experiment" }
+  const next = ranCode
+    ? { from: "analysis" as const, label: analysed ? "Re-analyse results" : "Continue: results analysis" }
+    : designApproved
+    ? { from: "coding" as const, label: "Continue: code & experiment" }
     : gapSelected
       ? { from: "design" as const, label: "Continue: experiment design" }
       : reviewed
@@ -129,6 +136,7 @@ const NEXT_ICON: Record<StartFrom, typeof Play> = {
   gaps: Telescope,
   design: FlaskConical,
   coding: Code2,
+  analysis: ChartNoAxesColumn,
 };
 
 export function RunControl({ project, runs, loading }: { project: Project; runs: Run[] | undefined; loading: boolean }) {
@@ -223,7 +231,16 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
                 <Link href={`/projects/${project.id}/experiment`} className="font-medium text-foreground underline-offset-4 hover:underline">
                   See the results
                 </Link>
-                . Results analysis is the next stage (coming in Phase 7).
+                . Its results have not been analysed yet.
+              </p>
+            )}
+            {latest?.status === "completed" && latest.completed_through === "results" && (
+              <p className="text-sm text-muted-foreground">
+                The results are analysed.{" "}
+                <Link href={`/projects/${project.id}/results`} className="font-medium text-foreground underline-offset-4 hover:underline">
+                  See the results
+                </Link>
+                . The report is the next stage (coming in Phase 8).
               </p>
             )}
             {sandboxMissing && !active && (

@@ -1,9 +1,9 @@
 # Agent Architecture
 
-**Status: 🟡 Phases 3–6 implemented.** The orchestration core and the **Research Planning**, **Literature
-Analysis**, **Research Synthesis**, **Gap Identification**, **Experiment Design** and **Coding** agents are
-built and tested; sandboxed execution runs on E2B (live E2B verification pending a key). Results Analysis,
-Report and the Adaptive Research Controller arrive in Phases 7–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
+**Status: 🟡 Phases 3–7 implemented.** The orchestration core and the **Research Planning**, **Literature
+Analysis**, **Research Synthesis**, **Gap Identification**, **Experiment Design**, **Coding** and **Results
+Analysis** agents are built, tested and live-verified; sandboxed execution runs on E2B. Report and the
+Adaptive Research Controller arrive in Phases 8–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
 
 Approved design: [ARCHITECTURE_PROPOSAL.md](ARCHITECTURE_PROPOSAL.md) §3 (agents), §9 (communication),
 §10 (HITL), §12 (controller), §13 (neuro-symbolic), §14 (energy).
@@ -29,15 +29,16 @@ Browser ──REST──▶ FastAPI (API)                     Worker process (py
   process or connection: it is resumed from its checkpoint by a `run.resume` job when the human decides.
   A worker that dies mid-node is recovered: the job is reclaimed and the graph re-runs from the last checkpoint.
 
-## Workflow graph (Phases 3–5)
+## Workflow graph (Phases 3–7)
 
 ```
 START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → literature → synthesis → gaps → gap_review ─select─▶ select_gap
-      → design → design_review ◆ → coding (draft → checks → smoke, ≤ 3 attempts) → code_review ◆ → execute → END
+      → design → design_review ◆ → coding (draft → checks → smoke, ≤ 3 attempts) → code_review ◆ → execute → analyse → END
   │                           │ ─revise──▶ plan                                        │     │ ─revise──▶ gaps
   │                           └ ─reject──▶ close → END                                 │     └ ─reject──▶ close → END
   ├─(continue from the approved plan)───────────────────────▶ literature               │
-  └─(continue from the synthesis)───────────────────────────────────────────────────────▶ gaps
+  ├─(continue from the synthesis)───────────────────────────────────────────────────────▶ gaps
+  └─(design / coding / analysis: continue from the selected gap, approved design or successful run)
 ```
 
 | Node | What it does |
@@ -52,12 +53,14 @@ START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → l
 | `select_gap` | Records the chosen gap (`gap_sets.selected_gap_id`); `completed_through = gaps`. |
 | `design` / `design_review` | Experiment design and its ◆ gate (revise → new version with feedback; reject → close). |
 | `coding` / `code_review` | Code with checks, smoke runs and repairs, then the ◆ code gate (optional). |
-| `execute` | Full sandbox run; completes the run (`completed_through = coding`) until Phase 7 adds results analysis. |
+| `execute` | Full sandbox run (`completed_through = coding`); a failed run fails the workflow and is never analysed. |
+| `analyse` | Results analysis (below); completes the run (`completed_through = results`). |
 | `close` | Rejection: cancels the run and pauses the project. |
 
 `POST /v1/projects/{id}/runs` with `start_from: "auto"` (default) continues from the furthest completed
 work for the **current** question version (synthesis → gaps, approved plan → literature); `"planning"`,
-`"literature"` and `"gaps"` choose explicitly.
+`"literature"`, `"gaps"`, `"design"`, `"coding"` and `"analysis"` (re-analyse the latest successful full
+run of the approved design) choose explicitly.
 
 State (`WorkflowState`) holds only ids and the decision; every artifact lives in its own table, so the
 checkpoint stays small and all content is queryable and auditable.
@@ -180,6 +183,34 @@ bundled toy datasets. Exports are cached by corpus state.
 The sandbox gets only the code, the dataset files and the variables `SMOKE`; no API keys or secrets.
 The sandbox is always destroyed after a run (and E2B expires it at its timeout).
 
+## Results Analysis agent (`app/agents/analysis.py`, `app/analysis/`, `app/orchestration/analysis_stage.py`)
+
+The statistics are computed by code; the agent only interprets them.
+
+1. **Statistics** (`app/analysis/statistics.py`, deterministic, scipy): per condition and metric the mean,
+   sd and 95% confidence interval; every treatment against the control per metric, paired by **item**
+   when results.json carries `per_item` values (averaged over seeds), otherwise by **seed**. Binary
+   per-item metrics use the exact McNemar test; others the paired t-test (Wilcoxon signed-rank as a
+   check when n ≥ 6). Mean difference with its 95% CI, relative difference, ratio, Cohen's dz.
+   P-values are **Holm-adjusted** across all comparisons; significant means adjusted p < α (α parsed
+   from the design's test, default 0.05). Warnings: few units, identical seeds, and a design that names
+   a per-item test while only seed-level values exist.
+2. **Interpretation:** the agent gets the hypotheses, metrics, which comparisons test which hypothesis
+   (hypothesis → dependent variable → metric) and the statistics, and writes a summary, one finding per
+   hypothesis (expected direction, verdict, interpretation), unexpected outcomes, limitations and
+   conclusions.
+3. **Rules** RES-001…006 check the draft; blocking violations go back for up to two repairs. RES-007
+   checks the statistics themselves.
+
+**Number matching (RES-001, `app/analysis/numbers.py`):** every number in the text must equal (after
+the rounding the text uses) a value in results.json, the statistics or the design. Proportions may be
+written as percentages, but only those of metric values, means, differences and the confidence level,
+not of bounds or test statistics. "p < 0.01" needs a p-value below 0.01. An integer can stand for a
+value below 1 only if it is exact, so 0.97 can never be written as "1".
+
+The results contract gained an optional `per_item` object per condition (`{item id: {metric: value}}`);
+the Coding agent is asked for it whenever a metric is computed per item.
+
 ## Symbolic rule engine (`app/symbolic/`)
 
 Rules are data (`rules/plan.toml`: id, version, severity, title, description, rationale) bound to
@@ -222,6 +253,12 @@ rule trace. `GET /v1/rules` publishes the catalogue.
 | CODE-007, CODE-008 | warning | Supports SMOKE mode; ≥ 1 verified documentation citation |
 | CODE-009 | error | Smoke run succeeds and results.json matches the design |
 | CODEGATE-001 | error | Only code that passed its checks and smoke run can be approved |
+| RES-001 | error | Every number in the analysis traces to results.json, the statistics or the design |
+| RES-002 | error | Verdicts agree with the tests: "supported" only if significant in the predicted direction; a significant opposite effect is "not supported" |
+| RES-003 | error | Significance is claimed only for comparisons with adjusted p < α, naming which result |
+| RES-004 | error | Only a successful full run with a valid results.json is analysed |
+| RES-005, RES-006 | warning | Every testable hypothesis has a finding; limitations are stated |
+| RES-007 | warning | Each comparison has ≥ 5 paired units (statistics) |
 
 ## Human-in-the-loop
 

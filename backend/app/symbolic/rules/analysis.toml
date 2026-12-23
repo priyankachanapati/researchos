@@ -1,0 +1,74 @@
+# Symbolic rules for results analysis (approved architecture §3: "every number in the text must
+# match a value in results.json; conclusions cannot claim significance when p ≥ α; failed runs
+# cannot produce conclusions").
+
+[[rule]]
+id = "RES-001"
+version = 1
+applies_to = "result_analysis"
+severity = "error"
+title = "Every number comes from the data"
+description = "Each number in the analysis matches a value in results.json, the computed statistics or the design (rounding and percentages allowed)."
+rationale = "A number that cannot be traced to the experiment is fabricated, however plausible."
+check = "analysis_numbers_match"
+
+[[rule]]
+id = "RES-002"
+version = 1
+applies_to = "result_analysis"
+severity = "error"
+title = "Verdicts agree with the tests"
+description = "A hypothesis is 'supported' only if its comparison is significant in the predicted direction; a significant opposite effect is 'not_supported'; each finding names a comparison that tests that hypothesis."
+rationale = "The verdict is a statistical decision, not an opinion."
+check = "analysis_verdicts_consistent"
+
+[[rule]]
+id = "RES-003"
+version = 1
+applies_to = "result_analysis"
+severity = "error"
+title = "No significance claims without significance"
+description = "Text claims statistical significance only for comparisons whose Holm-adjusted p-value is below alpha, and names which result it means."
+rationale = "Calling a non-significant difference significant misreports the evidence."
+check = "analysis_no_unsupported_significance"
+
+[[rule]]
+id = "RES-004"
+version = 1
+applies_to = "result_analysis"
+severity = "error"
+title = "Analysis only of a successful run"
+description = "Results are analysed only when the full run succeeded and results.json passed validation."
+rationale = "A failed or invalid run has no results to draw conclusions from."
+check = "analysis_requires_successful_run"
+
+[[rule]]
+id = "RES-005"
+version = 1
+applies_to = "result_analysis"
+severity = "warning"
+title = "Every hypothesis is addressed"
+description = "Each hypothesis that has a comparison gets a finding."
+rationale = "Silently dropping a hypothesis hides results."
+check = "analysis_covers_hypotheses"
+
+[[rule]]
+id = "RES-006"
+version = 1
+applies_to = "result_analysis"
+severity = "warning"
+title = "Limitations are stated"
+description = "The analysis lists its limitations, at least one when the statistics carry warnings."
+rationale = "Readers need to know how far the results can be trusted."
+check = "analysis_states_limitations"
+
+[[rule]]
+id = "RES-007"
+version = 1
+applies_to = "result_statistics"
+severity = "warning"
+title = "Enough units for a test"
+description = "Each comparison has at least five paired units (items, or seeds when no per-item values exist)."
+rationale = "With two to four units a test has very little power; a null result says little."
+check = "statistics_enough_units"
+params = { min_units = 5 }

@@ -112,11 +112,16 @@ async def test_full_approval_flow(database: Database, make_runner, user_project)
         assert r.completed_through == "gaps" and events[-2:] == ["design.created", "approval.requested"]
         await finish_experiment(database, user, runner, run.id)
         r, _, approvals, events, project = await _state(database, user, run.id)
-        assert r.status == "completed" and r.completed_through == "coding" and r.finished_at
+        assert r.status == "completed" and r.completed_through == "results" and r.finished_at
         assert [a.gate for a in approvals] == ["plan", "gap", "design", "code"]
         assert all(a.status == ApprovalStatus.approved for a in approvals)
-        assert events[-2:] == ["execution.finished", "run.completed"]
-        assert project.status == "paused" and project.current_stage == "coding"
+        assert [e for e in events if e != "llm.call"][-4:] == [
+            "execution.finished",
+            "stage.started",
+            "analysis.created",
+            "run.completed",
+        ]
+        assert project.status == "paused" and project.current_stage == "results"
 
 
 async def test_symbolic_repair_loop(database: Database, make_runner, user_project) -> None:  # type: ignore[no-untyped-def]

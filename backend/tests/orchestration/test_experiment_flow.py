@@ -97,7 +97,7 @@ async def test_design_code_execute_end_to_end(database: Database, make_runner, u
     finally:
         await cm.__aexit__(None, None, None)
     r = await _run(database, user, run_id)
-    assert r.status == "completed" and r.completed_through == "coding"
+    assert r.status == "completed" and r.completed_through == "results"
     assert [x.smoke for x in sandbox.requests] == [True, False] and sandbox.requests[1].timeout_s == 5 * 60
     async with database.user_transaction(user) as s:
         executions = (
@@ -110,7 +110,12 @@ async def test_design_code_execute_end_to_end(database: Database, make_runner, u
         executions[1].results is not None and executions[1].results["conditions"][0]["name"] == "dense_only"
     )
     events = await _events(database, user, run_id)
-    assert events.count("coding.attempt") == 2 and events[-2:] == ["execution.finished", "run.completed"]
+    assert events.count("coding.attempt") == 2 and [e for e in events if e != "llm.call"][-4:] == [
+        "execution.finished",
+        "stage.started",
+        "analysis.created",
+        "run.completed",
+    ]
 
 
 async def test_failing_code_cannot_be_approved_until_revised(
@@ -285,8 +290,8 @@ async def test_resume_from_design_and_privacy(database: Database, make_runner, u
     await cm.__aexit__(None, None, None)
 
     llm = FakeLLM([valid_plan()])
-    again = await start_run(database, user, project_id, OPTS)  # auto → coding (approved design exists)
-    assert again.config["start_from"] == "coding" and again.config["experiment_id"]
+    again = await start_run(database, user, project_id, OPTS)  # auto → analysis (a successful run exists)
+    assert again.config["start_from"] == "analysis" and again.config["execution_id"]
     await cancel_run(database, user, again.id)
     redo = await start_run(database, user, project_id, OPTS, "design")
     assert redo.config["start_from"] == "design" and redo.config["selected_gap_id"]

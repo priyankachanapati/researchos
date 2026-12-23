@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   BookOpenText,
   Bot,
+  ChartNoAxesColumn,
   FileSearch,
   FileText,
   GitCompareArrows,
@@ -56,6 +57,7 @@ const EVENT_META: Record<string, { icon: LucideIcon; tone?: string }> = {
   "code.created": { icon: Code2, tone: "text-primary" },
   "code.auto_approved": { icon: Code2 },
   "execution.finished": { icon: Terminal, tone: "text-primary" },
+  "analysis.created": { icon: ChartNoAxesColumn, tone: "text-primary" },
   "run.cancelled": { icon: CircleSlash },
   "run.closed": { icon: CircleSlash },
 };

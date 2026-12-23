@@ -3,6 +3,7 @@ fake scholarly databases, a fake metadata verifier and generated PDFs (no networ
 
 import copy
 import hashlib
+import json
 import math
 import re
 import uuid
@@ -12,6 +13,7 @@ from typing import Any
 import pytest
 from sqlalchemy import update
 
+from app.agents.analysis import ResultsAnalysisDraft
 from app.agents.coding import CodeDraft
 from app.agents.design import ExperimentDesign
 from app.agents.gaps import AddressingJudgement, GapSetDraft
@@ -112,6 +114,7 @@ class FakeLLM:
         judge_error: Exception | None = None,
         code_script: list[str] | None = None,
         design: dict[str, Any] | None = None,
+        results_script: list[dict[str, Any] | None] | None = None,
     ) -> None:
         self.script = script
         self.prompts: list[str] = []  # planning prompts only
@@ -121,6 +124,8 @@ class FakeLLM:
         self.code_script = code_script if code_script is not None else ["bad_import", "good"]
         self.design = design
         self.code_calls = 0
+        self.results_script = results_script or []
+        self.results_calls = 0
 
     async def parse(
         self, *, schema: Any, system: str, user: str, agent: str, purpose: str, meter: Meter
@@ -136,6 +141,14 @@ class FakeLLM:
             item = self.judge_error or fake_judgement(user)
         elif schema is ExperimentDesign:
             item = self.design or fake_design()
+        elif schema is ResultsAnalysisDraft:
+            self.results_calls += 1
+            scripted = (
+                self.results_script[self.results_calls - 1]
+                if self.results_calls <= len(self.results_script)
+                else None
+            )
+            item = scripted if scripted is not None else fake_results_analysis(user)
         elif schema is CodeDraft:
             self.code_calls += 1
             kind = self.code_script[min(self.code_calls, len(self.code_script)) - 1]
@@ -299,6 +312,40 @@ def fake_judgement(prompt: str) -> dict[str, Any]:
 
     return {
         "results": [{"index": int(n), "relation": relation(text), "reason": "fake"} for n, text in results]
+    }
+
+
+def fake_results_analysis(prompt: str) -> dict[str, Any]:
+    """A faithful analysis built from the statistics in the prompt (numbers copied, verdicts derived)."""
+    stats = json.loads(re.search(r"<statistics>\n(.*?)\n</statistics>", prompt, re.S).group(1))  # type: ignore[union-attr]
+    mapping = json.loads(
+        re.search(r"<hypothesis_comparisons>\n(.*?)\n</hypothesis_comparisons>", prompt, re.S).group(1)  # type: ignore[union-attr]
+    )
+    comps = {c["id"]: c for c in stats["comparisons"]}
+    findings = []
+    for hyp, ids in mapping.items():
+        for cid in ids:
+            c = comps[cid]
+            if c["significant"]:
+                verdict = "supported" if c["direction"] == "higher" else "not_supported"
+            else:
+                verdict = "inconclusive"
+            findings.append(
+                {
+                    "hypothesis_id": hyp,
+                    "comparison_id": cid,
+                    "expected_direction": "increase",
+                    "verdict": verdict,
+                    "interpretation": f"The treatment mean was {c['treatment_mean']:.3f} against "
+                    f"{c['control_mean']:.3f} for the control.",
+                }
+            )
+    return {
+        "summary": f"The experiment compared {len(stats['comparisons'])} metric(s).",
+        "findings": findings,
+        "unexpected_outcomes": [],
+        "limitations": ["The number of evaluated units is small."],
+        "conclusions": ["The results are reported as measured."],
     }
 
 
