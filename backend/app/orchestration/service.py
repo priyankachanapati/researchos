@@ -414,6 +414,11 @@ async def decide(
                 raise WorkflowError(422, "edited_plan and selected_gap_id do not apply to code approval.")
             code = await s.get(ExperimentCode, approval.target_id)
             ctx["code_ready"] = bool(code and code.ready)
+        elif gate == "plan_change":
+            if edited_plan is not None or selected_gap_id is not None:
+                raise WorkflowError(422, "edited_plan and selected_gap_id do not apply to a plan change.")
+            failing = await store.failing_rules(s, approval.target_id)
+            ctx["failing_rules"] = failing if decision == "approve" else []
         elif gate == "report":
             if edited_plan is not None or selected_gap_id is not None:
                 raise WorkflowError(422, "edited_plan and selected_gap_id do not apply to the final review.")
@@ -528,3 +533,72 @@ async def cancel_run(db: Database, user: AuthenticatedUser, run_id: uuid.UUID) -
         refreshed = await s.get(WorkflowRun, run_id)
         assert refreshed is not None
         return refreshed
+
+
+# ----------------------------------------------------------------------------- rollback (Phase 9)
+
+RollbackTarget = Literal["literature", "gaps", "design", "coding", "analysis", "report"]
+_DOWNSTREAM: dict[str, tuple[str, ...]] = {
+    "literature": ("gap_sets", "experiments", "experiment_code", "reports"),
+    "gaps": ("gap_sets", "experiments", "experiment_code", "reports"),
+    "design": ("experiments", "experiment_code", "reports"),
+    "coding": ("experiment_code", "reports"),
+    "analysis": ("reports",),
+    "report": ("reports",),
+}
+
+
+async def rollback(
+    db: Database,
+    user: AuthenticatedUser,
+    project_id: uuid.UUID,
+    opts: StartOptions,
+    to: RollbackTarget,
+) -> WorkflowRun:
+    """Roll back to the last approved work before `to` and redo from there.
+
+    Approved artifacts after that point are marked superseded (nothing is deleted; the history and
+    audit log stay intact), then a run starts at `to`, so later work is redone from the last approved
+    version and can be approved again.
+    """
+    from app.db.models import GapSet, Report
+
+    async with db.user_transaction(user) as s:
+        if await repo.get_project(s, user, project_id) is None:
+            raise WorkflowError(404, "Project not found")
+        active = await s.scalar(
+            select(WorkflowRun.id).where(
+                WorkflowRun.project_id == project_id, WorkflowRun.status.in_(ACTIVE_RUN_STATUSES)
+            )
+        )
+        if active is not None:
+            raise WorkflowError(409, "Cancel the active run before rolling back.", {"run_id": str(active)})
+    tables: dict[str, tuple[Any, str]] = {
+        "gap_sets": (GapSet, "selected"),
+        "experiments": (Experiment, "approved"),
+        "experiment_code": (ExperimentCode, "approved"),
+        "reports": (Report, "approved"),
+    }
+    superseded: dict[str, int] = {}
+    async with db.system_transaction(actor_type="user", actor_id=user.user_id) as s:
+        for name in _DOWNSTREAM[to]:
+            model, status_ = tables[name]
+            result = await s.execute(
+                update(model)
+                .where(model.project_id == project_id, model.status == status_)
+                .values(status="superseded")
+            )
+            superseded[name] = int(getattr(result, "rowcount", 0) or 0)
+    start_from: StartFrom = to
+    run = await start_run(db, user, project_id, opts, start_from)
+    async with db.system_transaction(actor_type="user", actor_id=user.user_id) as s:
+        await store.emit(
+            s,
+            RunRef(run.id, project_id, user.user_id),
+            agent="workflow-engine",
+            type="run.rolled_back",
+            message=f"Rolled back to the last approved work before {to}; later approvals superseded "
+            f"({', '.join(f'{n} {k}' for k, n in superseded.items() if n) or 'none'}).",
+            payload={"to": to, "superseded": superseded},
+        )
+    return run

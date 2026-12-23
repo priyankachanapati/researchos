@@ -58,6 +58,7 @@ export function ApprovalPanel({ plan, approval }: { plan: Plan; approval: Approv
     );
   }
 
+  const isChange = approval.gate === "plan_change";
   const submit = (decision: ApprovalDecision) =>
     decide.mutate(
       { approvalId: approval.id, decision, feedback: decision === "approve" ? undefined : feedback },
@@ -65,9 +66,13 @@ export function ApprovalPanel({ plan, approval }: { plan: Plan; approval: Approv
         onSuccess: () => {
           toast.success(
             decision === "approve"
-              ? "Plan approved"
+              ? isChange
+                ? "Plan change approved: repeating the literature review"
+                : "Plan approved"
               : decision === "reject"
-                ? "Plan rejected and run closed"
+                ? isChange
+                  ? "Plan change declined: continuing with the current plan"
+                  : "Plan rejected and run closed"
                 : "Revision requested: the planning agent is redrafting",
           );
           setMode("idle");
@@ -82,6 +87,22 @@ export function ApprovalPanel({ plan, approval }: { plan: Plan; approval: Approv
 
   return (
     <div className="space-y-4">
+      {isChange && (
+        <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+          <p className="font-medium">The research controller proposes this plan change</p>
+          <p className="mt-1 text-muted-foreground">
+            Approving it repeats the literature review with this plan; declining keeps the current plan and continues to gap
+            identification.
+          </p>
+          {approval.summary.reasons && approval.summary.reasons.length > 0 && (
+            <ul className="mt-2 list-disc space-y-1 pl-4">
+              {approval.summary.reasons.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {!plan.rules_passed && (
         <div className="flex gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
           <ShieldAlert className="mt-0.5 size-4 shrink-0 text-destructive" />

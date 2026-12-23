@@ -424,3 +424,28 @@ Report v1 stays at the final review: it predates these fixes.
   and every report is written by the Gemini fallback.
 - **v3 approved at the final review.** The run completed (`completed_through = report`), the project is
   marked completed, v1 and v2 are superseded, and the exported PDF/DOCX state the approval. Phase 8 ✅.
+
+## 2026-12-23 — Phase 9 (Adaptive Research Controller and energy)
+
+**Decision (researcher):** model-call energy is reported as tokens and latency only, not estimated.
+EcoLogits (optional in the proposal) does not list Groq as a provider and its registration of Gemini
+3.5 Flash-Lite could not be confirmed; an unregistered model returns an error rather than an estimate.
+CodeCarbon (approved in the proposal) estimates local compute.
+
+**Built:** controller findings and plan-change proposals behind the ◆ `plan_change` gate, failure
+findings with where to resume, rollback, the token budget (BUDGET-001), CodeCarbon per worker job,
+sandbox CPU time and peak memory measured inside E2B by a platform wrapper, the energy summary with
+recommendations, the Controller panel and the Energy tab. Carried from Phase 8: REP-008 attribution
+judge, and a report prompt about 40% smaller (first draft ≈ 3.4k tokens, revision ≈ 5.1k, from 5.5k/7.2k).
+
+**Findings while building:**
+- On this Mac CodeCarbon estimates CPU power from load × an assumed TDP of 85 W (no power counters
+  without root), which overstates an Apple M3; the method and assumed TDP are stored with every
+  measurement and shown in the dashboard.
+- The test fixture's four-paper review trips CTL-QUAL-001, so the controller proposed a plan change in
+  every flow test; the shared test runner now disables proposals (findings are still recorded) and
+  dedicated tests exercise the gate.
+- On the live verification project every controller rule passes (8 papers, 2 databases, 75% citation
+  coverage, 100% full text, 80% of sub-questions addressed), so no finding is shown, which is correct.
+- Energy tab on the live project: 207,936 measured tokens over 50 calls; 10 failed calls (Groq 413 ×3,
+  404 ×2, invalid output ×2, rate limit ×1, Gemini 503 ×2) are surfaced as a recommendation.

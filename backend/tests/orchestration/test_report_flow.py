@@ -129,7 +129,7 @@ async def test_failing_report_is_blocked_then_revised_and_approved(database: Dat
     llm2 = FakeLLM([valid_plan()])
     async with make_runner(llm2, None, fake_experiments()) as runner2:
         await drain(runner2, again.id)
-        assert llm2.calls == ["ReportDraft"]
+        assert llm2.calls == ["ReportDraft", "AttributionJudgement"]
         await approve_gate(database, user, again.id, "report", decision="reject")
         await drain(runner2, again.id)
     async with database.user_transaction(user) as s:

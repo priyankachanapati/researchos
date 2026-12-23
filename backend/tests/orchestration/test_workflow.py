@@ -299,7 +299,7 @@ async def test_permanent_failure_is_reported(database: Database, make_runner, us
         assert await drain(runner, run.id) == 1
     r, _, _, events, project = await _state(database, user, run.id)
     assert r.status == "failed" and "GROQ_API_KEY" in (r.error or "")
-    assert events[-1] == "run.failed" and project.status == "paused"
+    assert events[-2:] == ["run.failed", "controller.finding"] and project.status == "paused"
 
 
 async def test_crash_recovery_from_expired_lease(database: Database, make_runner, user_project) -> None:  # type: ignore[no-untyped-def]

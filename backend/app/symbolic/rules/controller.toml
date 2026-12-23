@@ -1,0 +1,124 @@
+# Adaptive Research Controller rules (approved architecture §12). They evaluate a deterministic
+# snapshot of the literature review after synthesis. A failed rule becomes a controller finding
+# (kind, severity, recommendation from params); error-severity findings with
+# propose_plan_change = true make the controller propose a revised plan at the ◆ plan-change gate.
+
+[[rule]]
+id = "CTL-BIAS-001"
+version = 1
+applies_to = "controller_review"
+severity = "warning"
+title = "Venue concentration"
+description = "No single peer-reviewed venue supplies more than half of the included papers."
+rationale = "Evidence from one venue can reflect that venue's community and reviewing norms."
+check = "ctl_venue_concentration"
+params = { kind = "bias", max_share = 0.5, min_papers = 4, recommendation = "Add search queries that reach other venues or communities." }
+
+[[rule]]
+id = "CTL-BIAS-002"
+version = 1
+applies_to = "controller_review"
+severity = "warning"
+title = "Author-group concentration"
+description = "No single author appears on more than half of the included papers."
+rationale = "One research group's results can dominate the evidence."
+check = "ctl_author_concentration"
+params = { kind = "bias", max_share = 0.5, min_papers = 4, recommendation = "Look for independent groups working on the same question." }
+
+[[rule]]
+id = "CTL-BIAS-003"
+version = 1
+applies_to = "controller_review"
+severity = "warning"
+title = "Preprint share"
+description = "At most 60% of the included papers are preprints."
+rationale = "Preprints have not been peer reviewed; a review built mostly on them is less settled."
+check = "ctl_preprint_share"
+params = { kind = "bias", max_share = 0.6, min_papers = 4, recommendation = "Say in the report that most evidence is not peer reviewed, or search for published versions." }
+
+[[rule]]
+id = "CTL-BIAS-004"
+version = 1
+applies_to = "controller_review"
+severity = "warning"
+title = "Year concentration"
+description = "Included papers are not all older than five years, and no single year supplies more than 80% of them."
+rationale = "A dated or single-year evidence base can miss newer or earlier results."
+check = "ctl_year_skew"
+params = { kind = "bias", max_age = 5, max_year_share = 0.8, min_papers = 4, recommendation = "Widen the search period or add queries for recent work." }
+
+[[rule]]
+id = "CTL-BIAS-005"
+version = 1
+applies_to = "controller_review"
+severity = "warning"
+title = "Positive-results-only evidence"
+description = "The evidence includes at least one author-stated limitation or a contradiction claim."
+rationale = "Evidence without limitations or disagreement suggests a one-sided selection."
+check = "ctl_positive_only"
+params = { kind = "bias", recommendation = "Search specifically for limitations, negative results or failure cases." }
+
+[[rule]]
+id = "CTL-BIAS-006"
+version = 1
+applies_to = "controller_review"
+severity = "warning"
+title = "Single-database retrieval"
+description = "Included papers were returned by at least two databases."
+rationale = "Each database indexes a different part of the literature."
+check = "ctl_database_spread"
+params = { kind = "bias", recommendation = "Run the review again when the other databases respond (failed searches are logged)." }
+
+[[rule]]
+id = "CTL-QUAL-001"
+version = 1
+applies_to = "controller_review"
+severity = "error"
+title = "Enough papers"
+description = "At least six papers are included in the review."
+rationale = "A synthesis over very few papers cannot establish consensus or gaps."
+check = "ctl_enough_papers"
+params = { kind = "quality", min_papers = 6, propose_plan_change = true, recommendation = "Broaden the search queries and scope in a revised plan." }
+
+[[rule]]
+id = "CTL-QUAL-002"
+version = 1
+applies_to = "controller_review"
+severity = "warning"
+title = "Citation coverage"
+description = "Synthesis claims cite at least half of the included papers."
+rationale = "Papers that no claim uses were reviewed but not synthesised."
+check = "ctl_citation_coverage"
+params = { kind = "quality", min_share = 0.5, recommendation = "Revise the synthesis to account for the uncited papers, or exclude them with a reason." }
+
+[[rule]]
+id = "CTL-QUAL-003"
+version = 1
+applies_to = "controller_review"
+severity = "warning"
+title = "Full-text coverage"
+description = "At least half of the included papers were read in full text."
+rationale = "Abstracts rarely state limitations; abstract-only evidence is shallower."
+check = "ctl_fulltext_share"
+params = { kind = "quality", min_share = 0.5, recommendation = "Prefer open-access sources or add papers with available full text." }
+
+[[rule]]
+id = "CTL-DRIFT-001"
+version = 1
+applies_to = "controller_review"
+severity = "error"
+title = "Plan objectives served"
+description = "At least half of the approved plan's sub-questions are addressed by a synthesis claim."
+rationale = "When most sub-questions go unanswered, the review no longer serves the approved plan."
+check = "ctl_plan_coverage"
+params = { kind = "drift", min_share = 0.5, propose_plan_change = true, recommendation = "Revise the plan's queries towards the unaddressed sub-questions, or narrow the plan to what the literature covers." }
+
+[[rule]]
+id = "BUDGET-001"
+version = 1
+applies_to = "run_budget"
+severity = "error"
+title = "Token budget"
+description = "A stage starts only while the run has used less than its model-token budget (RUN_TOKEN_BUDGET)."
+rationale = "Per-run budgets keep model use and its energy bounded (approved architecture §14)."
+check = "within_token_budget"

@@ -12,6 +12,7 @@ import {
   ClipboardList,
   Hourglass,
   Play,
+  Radar,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -20,6 +21,7 @@ import {
   FlaskConical,
   Code2,
   Terminal,
+  Undo2,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -61,6 +63,9 @@ const EVENT_META: Record<string, { icon: LucideIcon; tone?: string }> = {
   "report.created": { icon: FileText, tone: "text-primary" },
   "run.cancelled": { icon: CircleSlash },
   "run.closed": { icon: CircleSlash },
+  "controller.reviewed": { icon: Radar, tone: "text-primary" },
+  "controller.finding": { icon: Radar, tone: "text-warning" },
+  "run.rolled_back": { icon: Undo2 },
 };
 
 function time(iso: string): string {

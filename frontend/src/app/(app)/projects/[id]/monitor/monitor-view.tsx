@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Activity, ArrowRight } from "lucide-react";
+import { ControllerPanel } from "@/components/controller/controller-panel";
 import { EmptyState, ErrorState } from "@/components/research/states";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,6 +43,8 @@ function MonitorBody({ project, runs, loading }: { project: Project; runs: Run[]
   }
   const selectedId = chosen ?? runs[0].id;
   return (
+    <div className="space-y-6">
+    <ControllerPanel projectId={project.id} runActive={isActiveRun(runs[0])} />
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
       <Card className="gap-3 self-start">
         <CardHeader>
@@ -72,6 +75,7 @@ function MonitorBody({ project, runs, loading }: { project: Project; runs: Run[]
         </CardContent>
       </Card>
       <RunPanel key={selectedId} runId={selectedId} projectId={project.id} />
+    </div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   api,
   kbApi,
   experimentsApi,
+  controllerApi,
   reportsApi,
   resultsApi,
   gapsApi,
@@ -20,10 +21,12 @@ import {
   isActiveRun,
   type AgentEvent,
   type ApprovalDecision,
+  type ControllerFinding,
   type Project,
   type ProjectCreateInput,
   type ProjectListParams,
   type ProjectUpdateInput,
+  type RollbackTarget,
   type StartFrom,
 } from "@/lib/api";
 
@@ -479,6 +482,43 @@ export function useReportDetail(id: string | null) {
 export function useReportExport() {
   const { getToken } = useToken();
   return (id: string, format: "pdf" | "docx") => reportsApi.export(getToken, id, format);
+}
+
+export function useFindings(projectId: string, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "findings"],
+    queryFn: () => controllerApi.findings(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function useSetFindingStatus(projectId: string) {
+  const { getToken } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, status }: { id: string; status: ControllerFinding["status"] }) => controllerApi.setStatus(getToken, id, status),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["project", projectId, "findings"] }),
+  });
+}
+
+export function useRollback(projectId: string) {
+  const { getToken } = useAuth();
+  const invalidate = useInvalidateWorkflow();
+  return useMutation({
+    mutationFn: (to: RollbackTarget) => controllerApi.rollback(getToken, projectId, to),
+    onSuccess: () => invalidate(projectId),
+  });
+}
+
+export function useEnergy(projectId: string) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "energy"],
+    queryFn: () => controllerApi.energy(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+  });
 }
 
 export function useCodeDetail(id: string | null) {

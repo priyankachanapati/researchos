@@ -15,6 +15,7 @@ from langgraph.types import Command
 from app.core.config import Settings, build_llm
 from app.db.models import Job, ProjectStatus, RunStatus
 from app.db.session import Database
+from app.energy.tracker import EnergyConfig, JobEnergy
 from app.llm.client import LLMCallError, LLMNotConfiguredError, StructuredLLM
 from app.orchestration import jobs, store
 from app.orchestration.experiment_stage import ExperimentToolkit
@@ -43,9 +44,10 @@ def llm_from_settings(settings: Settings) -> StructuredLLM | None:
 
 
 class WorkflowRunner:
-    def __init__(self, db: Database, graph: Any) -> None:
+    def __init__(self, db: Database, graph: Any, energy: EnergyConfig | None = None) -> None:
         self.db = db
         self.graph = graph
+        self.energy = energy
 
     @classmethod
     @asynccontextmanager
@@ -58,6 +60,9 @@ class WorkflowRunner:
         rules: RuleEngine | None = None,
         literature: LiteratureToolkit | None = None,
         experiments: ExperimentToolkit | None = None,
+        energy: EnergyConfig | None = None,
+        token_budget: int | None = None,
+        max_plan_changes: int = 2,
     ) -> AsyncIterator["WorkflowRunner"]:
         async with AsyncPostgresSaver.from_conn_string(checkpoint_url) as saver:
             await saver.setup()
@@ -67,9 +72,11 @@ class WorkflowRunner:
                 rules=rules or default_engine(),
                 literature=literature,
                 experiments=experiments,
+                token_budget=token_budget,
+                max_plan_changes=max_plan_changes,
             )
             graph = build_graph(deps).compile(checkpointer=saver)
-            yield cls(db, graph)
+            yield cls(db, graph, energy)
 
     async def process(self, job: Job) -> None:
         run_id = job.run_id
@@ -113,12 +120,13 @@ class WorkflowRunner:
             raise ValueError(f"unknown job kind {job.kind}")
         await self.graph.ainvoke(inp, config)
 
-    async def fail_run(self, run_id: uuid.UUID, message: str) -> None:
+    async def fail_run(self, run_id: uuid.UUID, message: str, attempts: int = 1) -> None:
         async with self.db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
             run = await store.load_run(s, run_id)
             if run is None or run.status in TERMINAL:
                 return
             ref = RunRef(run.id, run.project_id, run.owner_id)
+            failed_stage, resume = run.current_stage, run.completed_through
             await store.set_run(
                 s, run.id, status=RunStatus.failed, error=message[:2000], finished_at=store.now()
             )
@@ -132,16 +140,30 @@ class WorkflowRunner:
                 stage=run.current_stage,
                 message=f"Run failed: {message}",
             )
+        from app.controller.review import record_failure
+
+        await record_failure(
+            self.db,
+            ref,
+            failed_stage,
+            message,
+            resume.value if resume is not None else None,
+            attempts,
+        )
 
     async def handle(self, job: Job, worker_id: str) -> None:
         """Process one claimed job with heartbeats, retries and failure accounting."""
         beat = asyncio.create_task(self._heartbeat(job.id, worker_id))
         try:
-            await self.process(job)
+            if self.energy is not None:
+                async with JobEnergy(self.db, self.energy, job.run_id, job.id):
+                    await self.process(job)
+            else:
+                await self.process(job)
         except PERMANENT as exc:
             await jobs.retry_or_fail(self.db, job, str(exc), retryable=False)
             if job.run_id:
-                await self.fail_run(job.run_id, str(exc))
+                await self.fail_run(job.run_id, str(exc), job.attempts)
         except LLMCallError as exc:
             await self._retry(job, exc, retryable=exc.retryable)
         except Exception as exc:
@@ -174,7 +196,7 @@ class WorkflowRunner:
                         payload={"error": message[:500]},
                     )
         else:
-            await self.fail_run(job.run_id, str(exc) or type(exc).__name__)
+            await self.fail_run(job.run_id, str(exc) or type(exc).__name__, job.attempts)
 
     async def _heartbeat(self, job_id: int, worker_id: str) -> None:
         while True:

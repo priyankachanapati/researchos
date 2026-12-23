@@ -88,6 +88,18 @@ def _compact_context(ctx: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_DESIGN_FIELDS = (
+    "title", "objective", "control", "treatments", "baselines", "datasets", "metrics",
+    "statistical_test", "budget", "threats_to_validity", "limitations_vs_gap",
+)  # fmt: skip
+MAX_QUOTES, QUOTE_CHARS = 2, 200
+
+
+def _j(obj: Any) -> str:
+    """Compact JSON: the prompt must stay within the primary provider's request size."""
+    return json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+
+
 def build_prompt(
     ctx: dict[str, Any],
     *,
@@ -97,23 +109,31 @@ def build_prompt(
 ) -> str:
     papers = [
         {k: p[k] for k in ("key", "title", "year", "venue")}
-        | {"evidence": p.get("evidence", [])}
         | {"first_author": (p["authors"] or [{}])[0].get("name") if p["authors"] else None}
+        | {"evidence": [q[:QUOTE_CHARS] for q in p.get("evidence", [])[:MAX_QUOTES]]}
         for p in ctx["papers"].values()
     ]
+    gap = dict(ctx["gap"] or {})
+    if gap:
+        gap["evidence"] = [{"paper": e["paper"], "role": e["role"]} for e in gap.get("evidence", [])]
+    design = {k: ctx["design"][k] for k in _DESIGN_FIELDS if k in ctx["design"]}
+    design["hypotheses"] = [
+        {"id": h.get("id"), "h1": h.get("h1")} for h in ctx["design"].get("hypotheses", [])
+    ]
+    interpretation = ctx["analysis"]["interpretation"]
+    analysis = {
+        k: interpretation.get(k) for k in ("summary", "limitations", "conclusions", "unexpected_outcomes")
+    }
     parts = [
         f"<question>\n{ctx['question']}\n</question>",
         "<objectives>\n" + "\n".join(f"- {o}" for o in ctx["objectives"]) + "\n</objectives>",
-        f'<papers count="{len(papers)}" databases="{", ".join(ctx["databases"])}">\n'
-        f"{json.dumps(papers, indent=1)}\n</papers>",
-        f"<claims>\n{json.dumps(ctx['claims'], indent=1)}\n</claims>",
-        f"<selected_gap>\n{json.dumps(ctx['gap'], indent=1)}\n</selected_gap>",
-        f"<design>\n{json.dumps(ctx['design'], indent=1)}\n</design>",
-        "<execution>\n"
-        + json.dumps({**ctx["execution"], "code_notes": ctx["code"]["notes"]}, indent=1)
-        + "\n</execution>",
-        f"<statistics>\n{json.dumps(_compact_context(ctx), indent=1)}\n</statistics>",
-        f"<analysis>\n{json.dumps(ctx['analysis']['interpretation'], indent=1)}\n</analysis>",
+        f'<papers count="{len(papers)}" databases="{", ".join(ctx["databases"])}">\n{_j(papers)}\n</papers>',
+        f"<claims>\n{_j(ctx['claims'])}\n</claims>",
+        f"<selected_gap>\n{_j(gap or None)}\n</selected_gap>",
+        f"<design>\n{_j(design)}\n</design>",
+        f"<execution>\n{_j({**ctx['execution'], 'code_notes': ctx['code']['notes']})}\n</execution>",
+        f"<statistics>\n{_j(_compact_context(ctx))}\n</statistics>",
+        f"<analysis>\n{_j(analysis)}\n</analysis>",
     ]
     if feedback:
         parts.append(f"<researcher_feedback>\n{feedback}\n</researcher_feedback>")
@@ -150,6 +170,7 @@ async def run_report_agent(
     feedback: str | None = None,
     previous: ReportDraft | None = None,
     on_repair: Callable[[int, list[Evaluation]], Awaitable[None]] | None = None,
+    judge: Callable[[ReportDraft], Awaitable[list[dict[str, Any]] | None]] | None = None,
 ) -> ReportResult:
     violations: list[Evaluation] | None = None
     base = previous
@@ -163,7 +184,12 @@ async def run_report_agent(
             purpose="write_report" if attempt == 1 else "repair_report",
             meter=meter,
         )
-        evaluations = rules.evaluate("report", draft, rule_context)
+        ctx = dict(rule_context)
+        if judge is not None:  # REP-008: attribution judged per draft
+            ctx["attributions"] = await judge(draft)
+        else:
+            ctx.setdefault("attributions", [])
+        evaluations = rules.evaluate("report", draft, ctx)
         blocking = [e for e in evaluations if e.blocking]
         if not blocking or attempt == MAX_REPAIRS + 1:
             return ReportResult(draft, evaluations, repairs)

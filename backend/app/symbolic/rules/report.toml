@@ -71,3 +71,13 @@ title = "Reports a checked analysis"
 description = "The results analysis passed its own rules (RES-001…006)."
 rationale = "A report inherits any problem left in the analysis it summarises."
 check = "report_analysis_checked"
+
+[[rule]]
+id = "REP-008"
+version = 1
+applies_to = "report"
+severity = "error"
+title = "Attributions are supported"
+description = "Every sentence that cites papers is judged supported (or partly supported) by the cited papers' verified evidence."
+rationale = "A citation must not credit a paper with a finding it does not report; this check judges entailment, which number and key checks cannot."
+check = "report_attributions_supported"

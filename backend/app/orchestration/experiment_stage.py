@@ -258,6 +258,8 @@ async def _record_execution(
             provider=result.provider,
             duration_ms=result.duration_ms,
             timeout_s=timeout_s,
+            cpu_seconds=result.cpu_seconds,
+            peak_mem_mb=result.peak_mem_mb,
         )
         s.add(row)
         await s.flush()

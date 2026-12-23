@@ -22,6 +22,25 @@ WORKDIR = "/home/user/exp"
 TAIL = 8000
 
 
+USAGE_WRAPPER = "_researchos_run.py"
+USAGE_FILE = "_researchos_usage.json"
+# Platform code (not generated): runs the entrypoint and records CPU time and peak memory measured
+# by the kernel (getrusage) for the experiment process and its children.
+WRAPPER_SOURCE = """import json, resource, runpy, sys, time
+entry = sys.argv[1]
+sys.argv = [entry]
+t0 = time.time()
+try:
+    runpy.run_path(entry, run_name="__main__")
+finally:
+    me, kids = resource.getrusage(resource.RUSAGE_SELF), resource.getrusage(resource.RUSAGE_CHILDREN)
+    with open("_researchos_usage.json", "w") as f:
+        json.dump({"cpu_seconds": me.ru_utime + me.ru_stime + kids.ru_utime + kids.ru_stime,
+                   "peak_mem_mb": max(me.ru_maxrss, kids.ru_maxrss) / 1024,
+                   "wall_s": time.time() - t0}, f)
+"""
+
+
 @dataclass
 class ExecutionRequest:
     files: dict[str, str]  # relative path -> source code
@@ -43,6 +62,8 @@ class ExecutionResult:
     provider: str
     error: str | None = None  # infrastructure error (sandbox could not start, etc.)
     extra: dict[str, Any] = field(default_factory=dict)
+    cpu_seconds: float | None = None  # measured in the sandbox (getrusage)
+    peak_mem_mb: float | None = None
 
 
 class SandboxRunner(Protocol):
@@ -78,12 +99,13 @@ class E2BRunner:
             )
             for path, content in request.files.items():
                 await sandbox.files.write(f"{WORKDIR}/{path}", content)
+            await sandbox.files.write(f"{WORKDIR}/{USAGE_WRAPPER}", WRAPPER_SOURCE)
             for path, blob in request.data.items():
                 await sandbox.files.write(f"{WORKDIR}/data/{path}", blob)
             envs = {"SMOKE": "1" if request.smoke else "0"}
             try:
                 res = await sandbox.commands.run(
-                    f"cd {WORKDIR} && python {request.entrypoint}",
+                    f"cd {WORKDIR} && python {USAGE_WRAPPER} {request.entrypoint}",
                     envs=envs,
                     timeout=request.timeout_s,
                 )
@@ -103,6 +125,11 @@ class E2BRunner:
                     results_text = await sandbox.files.read(f"{WORKDIR}/results.json")
                 except Exception:  # missing file is reported by validation
                     results_text = None
+            usage: dict[str, Any] = {}
+            try:
+                usage = json.loads(await sandbox.files.read(f"{WORKDIR}/{USAGE_FILE}"))
+            except Exception:  # timed out or killed before the wrapper wrote it
+                usage = {}
             return ExecutionResult(
                 exit_code,
                 _tail(stdout),
@@ -112,6 +139,8 @@ class E2BRunner:
                 round((time.perf_counter() - started) * 1000),
                 sandbox.sandbox_id,
                 self.provider,
+                cpu_seconds=usage.get("cpu_seconds"),
+                peak_mem_mb=usage.get("peak_mem_mb"),
             )
         except Exception as exc:  # sandbox could not be created or reached
             return ExecutionResult(

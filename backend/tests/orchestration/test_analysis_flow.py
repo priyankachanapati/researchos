@@ -134,7 +134,11 @@ async def test_reanalysis_and_failed_runs(database: Database, make_runner) -> No
     llm2 = FakeLLM([valid_plan()])
     async with make_runner(llm2, None, fake_experiments()) as runner:
         await drain(runner, again.id)
-    assert llm2.calls == ["ResultsAnalysisDraft", "ReportDraft"]  # nothing earlier is redone
+    assert llm2.calls == [
+        "ResultsAnalysisDraft",
+        "ReportDraft",
+        "AttributionJudgement",
+    ]  # nothing earlier redone
     async with database.user_transaction(user) as s:
         versions = (
             await s.scalars(

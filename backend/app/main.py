@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.v1 import (
+    controller,
     dashboard,
     experiments,
     kb,
@@ -127,5 +128,6 @@ def create_app(
     v1.include_router(experiments.router)
     v1.include_router(results.router)
     v1.include_router(reports.router)
+    v1.include_router(controller.router)
     app.include_router(v1)
     return app

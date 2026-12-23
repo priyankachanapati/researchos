@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from app.agents import report as report_agent
+from app.agents.attribution import judge_attributions
 from app.analysis.numbers import collect_values
 from app.db.models import Report, ResearchStage
 from app.db.session import Database
@@ -104,6 +105,10 @@ async def run_report(
                 {k: v for k, v in prev.content.items() if k in report_agent.ReportDraft.model_fields}
             )
     meter, used = capturing(store.make_meter(db, ref, stage_id, REPORT))
+
+    async def judge(draft: report_agent.ReportDraft) -> list[dict[str, Any]] | None:
+        return await judge_attributions(llm=llm, meter=meter, texts=report_agent.report_texts(draft), ctx=ctx)
+
     result = await report_agent.run_report_agent(
         llm=llm,
         rules=rules,
@@ -113,6 +118,7 @@ async def run_report(
         feedback=feedback,
         previous=previous,
         on_repair=on_repair,
+        judge=judge,
     )
     content = result.draft.model_dump(mode="json")
     references, _numbers = build_references(report_agent.report_texts(result.draft).values(), ctx["papers"])

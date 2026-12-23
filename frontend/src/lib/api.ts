@@ -457,6 +457,7 @@ export interface Approval {
     failing_rules?: string[];
     gaps?: number;
     types?: GapType[];
+    reasons?: string[]; // plan_change: what the research controller found
   };
   feedback: string | null;
   decided_at: string | null;
@@ -1018,4 +1019,79 @@ export const reportsApi = {
   detail: (t: TokenGetter, id: string) => apiFetch<ReportDetail>(`/v1/reports/${enc(id)}`, t),
   export: (t: TokenGetter, id: string, format: "pdf" | "docx") =>
     apiDownload(`/v1/reports/${enc(id)}/export?format=${format}`, t),
+};
+
+// ---------------------------------------------------------------- controller & energy (Phase 9)
+
+export interface ControllerFinding {
+  id: string;
+  run_id: string | null;
+  stage: string | null;
+  kind: "failure" | "inconsistency" | "bias" | "quality" | "drift";
+  severity: "info" | "warning" | "error";
+  code: string;
+  title: string;
+  description: string;
+  evidence: Record<string, unknown>;
+  recommendation: string;
+  status: "open" | "addressed" | "dismissed";
+  approval_id: string | null;
+  created_at: string;
+}
+
+export type RollbackTarget = "literature" | "gaps" | "design" | "coding" | "analysis" | "report";
+
+export interface UsageBucket {
+  calls: number;
+  errors: number;
+  input_tokens: number;
+  output_tokens: number;
+  latency_ms: number;
+}
+
+export interface EnergyStage extends UsageBucket {
+  stage: string;
+  tokens: number;
+  token_share: number;
+  local_energy_kwh: number | null;
+  local_emissions_kg: number | null;
+  local_duration_s: number | null;
+}
+
+export interface EnergySummary {
+  totals: {
+    calls: number;
+    errors: number;
+    input_tokens: number;
+    output_tokens: number;
+    latency_ms: number;
+    local_energy_kwh: number | null;
+    local_emissions_kg: number | null;
+    measured_jobs: number;
+    sandbox_cpu_seconds: number | null;
+  };
+  stages: EnergyStage[];
+  models: (UsageBucket & { model: string })[];
+  runs: { run_id: string; status: string; created_at: string; tokens: number; calls: number }[];
+  sandbox: {
+    kind: string;
+    status: string;
+    duration_ms: number | null;
+    cpu_seconds: number | null;
+    peak_mem_mb: number | null;
+    provider: string;
+    created_at: string;
+  }[];
+  methods: Record<"tokens" | "latency" | "local_energy" | "llm_energy" | "sandbox", string>;
+  recommendations: { kind: string; text: string }[];
+}
+
+export const controllerApi = {
+  findings: (t: TokenGetter, projectId: string) =>
+    apiFetch<ControllerFinding[]>(`/v1/projects/${enc(projectId)}/findings`, t),
+  setStatus: (t: TokenGetter, id: string, status: ControllerFinding["status"]) =>
+    apiFetch<ControllerFinding>(`/v1/findings/${enc(id)}`, t, { method: "PATCH", body: JSON.stringify({ status }) }),
+  rollback: (t: TokenGetter, projectId: string, to: RollbackTarget) =>
+    apiFetch<Run>(`/v1/projects/${enc(projectId)}/rollback`, t, { method: "POST", body: JSON.stringify({ to }) }),
+  energy: (t: TokenGetter, projectId: string) => apiFetch<EnergySummary>(`/v1/projects/${enc(projectId)}/energy`, t),
 };

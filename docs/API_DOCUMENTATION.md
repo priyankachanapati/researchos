@@ -137,3 +137,13 @@ All owner-scoped; another user's ids return 404.
 | GET | `/v1/reports/{id}` | `{report (content, references_list, revision_feedback), numbered (sections with [n] citations), evaluations (REP-*), approval, provenance, statistics}` |
 | GET | `/v1/reports/{id}/export?format=pdf\|docx` | The rendered file (`application/pdf` or DOCX), `Content-Disposition: attachment`, `Cache-Control: no-store`; 404 for other users |
 | POST | `/v1/approvals/{id}/decision` | Final review (`gate = report`): approve blocked by APPROVAL-001 while REP errors fail; approve completes the run and marks the project completed; revise writes a new version with the feedback; reject closes the run |
+
+## Controller and energy (Phase 9)
+
+| Method | Path | Response / notes |
+|---|---|---|
+| GET | `/v1/projects/{id}/findings` | Controller findings, newest first (kind, severity, code, description, evidence, recommendation, status, approval_id) |
+| PATCH | `/v1/findings/{id}` | `{status: open \| dismissed \| addressed}`; only the owner (RLS), only the status column |
+| POST | `/v1/projects/{id}/rollback` | `{to: literature \| gaps \| design \| coding \| analysis \| report}` → 201 run started at `to`; approved work after it superseded; 409 while a run is active |
+| GET | `/v1/projects/{id}/energy` | `{totals, stages[], models[], runs[], sandbox[], methods, recommendations[]}`; every figure's method is named |
+| POST | `/v1/approvals/{id}/decision` | Plan change (`gate = plan_change`): approve blocked by APPROVAL-001 while PLAN errors fail; approve repeats the literature review with the new plan; reject continues with the current plan |

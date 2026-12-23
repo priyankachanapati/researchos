@@ -159,7 +159,13 @@ export function RunControl({ project, runs, loading }: { project: Project; runs:
   const active = isActiveRun(latest);
   const { next, redo } = nextSteps(project, runs, plans.data, experiments.data);
   const running = active && latest?.status === "running" && latest.current_stage ? STAGE_RUNNING_COPY[latest.current_stage] : undefined;
-  const gate = latest?.status === "waiting_approval" && latest.current_stage ? GATE_COPY[latest.current_stage] : undefined;
+  const planChange =
+    latest?.status === "waiting_approval" && latest.current_stage === "planning" && latest.completed_through && latest.completed_through !== "planning";
+  const gate = planChange
+    ? { title: "The research controller proposes a plan change.", hint: "Approve it to repeat the literature review, or decline to continue with the current plan.", tab: "plan" }
+    : latest?.status === "waiting_approval" && latest.current_stage
+      ? GATE_COPY[latest.current_stage]
+      : undefined;
   const NextIcon = NEXT_ICON[next.from];
   const sandboxMissing = caps.data?.sandbox_enabled === false && (next.from === "coding" || next.from === "design");
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BookOpenText, ChartNoAxesColumn, ClipboardList, FileText, FlaskConical, GitCompareArrows, LayoutPanelLeft, Telescope } from "lucide-react";
+import { Activity, BookOpenText, ChartNoAxesColumn, ClipboardList, FileText, FlaskConical, GitCompareArrows, LayoutPanelLeft, Leaf, Telescope } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function ProjectNav({ projectId, pendingGate }: { projectId: string; pendingGate?: "plan" | "gap" | "design" | "code" | "report" | null }) {
@@ -23,6 +23,7 @@ export function ProjectNav({ projectId, pendingGate }: { projectId: string; pend
     },
     { href: `${base}/results`, label: "Results", icon: ChartNoAxesColumn, active: pathname.startsWith(`${base}/results`) },
     { href: `${base}/report`, label: "Report", icon: FileText, active: pathname.startsWith(`${base}/report`), dot: pendingGate === "report" },
+    { href: `${base}/energy`, label: "Energy", icon: Leaf, active: pathname.startsWith(`${base}/energy`) },
     { href: `${base}/monitor`, label: "Agent activity", icon: Activity, active: pathname.startsWith(`${base}/monitor`) },
   ];
   return (

@@ -1072,3 +1072,212 @@ CHECKS.update(
         "report_analysis_checked": report_analysis_checked,
     }
 )
+
+
+# ============================================================================ controller (Phase 9)
+# target: app.controller.snapshot.ReviewSnapshot
+
+
+def _share(counts: dict[str, int], total: int) -> tuple[str, float]:
+    if not counts or not total:
+        return "", 0.0
+    top = max(counts, key=lambda k: counts[k])
+    return top, counts[top] / total
+
+
+def ctl_venue_concentration(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.controller.snapshot import is_preprint
+
+    venues = [p["venue"].strip() for p in snap.papers if p.get("venue") and not is_preprint(p["venue"])]
+    if len(venues) < int(params.get("min_papers", 4)):
+        return CheckResult(True, f"Too few peer-reviewed venues ({len(venues)}) to judge concentration.")
+    counts: dict[str, int] = {}
+    for v in venues:
+        counts[v.lower()] = counts.get(v.lower(), 0) + 1
+    top, share = _share(counts, len(venues))
+    if share > float(params.get("max_share", 0.5)):
+        return CheckResult(
+            False,
+            f"{share:.0%} of peer-reviewed papers come from one venue ({top}).",
+            {"venue": top, "share": share},
+        )
+    return CheckResult(True, f"The largest venue supplies {share:.0%} of peer-reviewed papers.")
+
+
+def ctl_author_concentration(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    n = len(snap.papers)
+    if n < int(params.get("min_papers", 4)):
+        return CheckResult(True, f"Too few papers ({n}) to judge author concentration.")
+    counts: dict[str, int] = {}
+    for p in snap.papers:
+        for a in {a.strip().lower() for a in p["authors"] if a.strip()}:
+            counts[a] = counts.get(a, 0) + 1
+    top, share = _share(counts, n)
+    if share > float(params.get("max_share", 0.5)):
+        return CheckResult(
+            False,
+            f"One author ({top}) is on {share:.0%} of the included papers.",
+            {"author": top, "share": share},
+        )
+    return CheckResult(True, "No author is on more than half of the papers.")
+
+
+def ctl_preprint_share(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.controller.snapshot import is_preprint
+
+    n = len(snap.papers)
+    if n < int(params.get("min_papers", 4)):
+        return CheckResult(True, f"Too few papers ({n}) to judge the preprint share.")
+    share = sum(1 for p in snap.papers if is_preprint(p.get("venue"))) / n
+    if share > float(params.get("max_share", 0.6)):
+        return CheckResult(False, f"{share:.0%} of the included papers are preprints.", {"share": share})
+    return CheckResult(True, f"{share:.0%} of the included papers are preprints.")
+
+
+def ctl_year_skew(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    years = [p["year"] for p in snap.papers if p.get("year")]
+    if len(years) < int(params.get("min_papers", 4)):
+        return CheckResult(True, f"Too few dated papers ({len(years)}) to judge the year spread.")
+    newest = max(years)
+    if snap.year_now - newest > int(params.get("max_age", 5)):
+        return CheckResult(False, f"The newest included paper is from {newest}.", {"newest": newest})
+    counts: dict[str, int] = {}
+    for y in years:
+        counts[str(y)] = counts.get(str(y), 0) + 1
+    top, share = _share(counts, len(years))
+    if share > float(params.get("max_year_share", 0.8)):
+        return CheckResult(
+            False, f"{share:.0%} of the dated papers are from {top}.", {"year": top, "share": share}
+        )
+    return CheckResult(True, f"Papers span {min(years)}–{newest}.")
+
+
+def ctl_positive_only(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    limitations = snap.evidence_kinds.get("limitation_quote", 0)
+    contradictions = sum(1 for c in snap.claims if c["type"] == "contradiction")
+    if limitations == 0 and contradictions == 0:
+        return CheckResult(False, "No author-stated limitation and no contradiction appear in the evidence.")
+    return CheckResult(
+        True, f"{limitations} verified limitation(s) and {contradictions} contradiction claim(s)."
+    )
+
+
+def ctl_database_spread(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    dbs = {d for p in snap.papers for d in p["databases"]}
+    failed = sorted({s["source"] for s in snap.searches if s["status"] != "ok"} - dbs)
+    if len(dbs) < 2:
+        return CheckResult(
+            False,
+            f"Included papers come only from {', '.join(sorted(dbs)) or 'no database'}"
+            + (f"; searches failed in {', '.join(failed)}" if failed else "")
+            + ".",
+            {"databases": sorted(dbs), "failed": failed},
+        )
+    return CheckResult(True, f"Included papers come from {len(dbs)} databases.")
+
+
+def ctl_enough_papers(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    need = int(params.get("min_papers", 6))
+    if len(snap.papers) < need:
+        return CheckResult(
+            False, f"Only {len(snap.papers)} paper(s) are included (at least {need} expected)."
+        )
+    return CheckResult(True, f"{len(snap.papers)} papers are included.")
+
+
+def ctl_citation_coverage(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not snap.papers:
+        return CheckResult(True, "No papers to cover.")
+    cited = {pid for c in snap.claims for pid in c["papers"]}
+    included = {p["id"] for p in snap.papers}
+    share = len(cited & included) / len(included)
+    if share < float(params.get("min_share", 0.5)):
+        return CheckResult(False, f"Claims cite {share:.0%} of the included papers.", {"share": share})
+    return CheckResult(True, f"Claims cite {share:.0%} of the included papers.")
+
+
+def ctl_fulltext_share(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not snap.papers:
+        return CheckResult(True, "No papers.")
+    share = sum(1 for p in snap.papers if p["fulltext"] == "full_text") / len(snap.papers)
+    if share < float(params.get("min_share", 0.5)):
+        return CheckResult(
+            False, f"Only {share:.0%} of the included papers were read in full text.", {"share": share}
+        )
+    return CheckResult(True, f"{share:.0%} of the included papers were read in full text.")
+
+
+def ctl_plan_coverage(snap: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not snap.sub_questions:
+        return CheckResult(True, "The plan has no sub-questions.")
+    addressed = {q for c in snap.claims for q in c["sub_questions"]}
+    missing = [q for q in snap.sub_questions if q not in addressed]
+    share = 1 - len(missing) / len(snap.sub_questions)
+    if share < float(params.get("min_share", 0.5)):
+        return CheckResult(
+            False,
+            f"Only {share:.0%} of the plan's sub-questions are addressed; unaddressed: {', '.join(missing)}.",
+            {"missing": missing, "share": share},
+        )
+    return CheckResult(True, f"{share:.0%} of the plan's sub-questions are addressed.", {"missing": missing})
+
+
+CHECKS.update(
+    {
+        "ctl_venue_concentration": ctl_venue_concentration,
+        "ctl_author_concentration": ctl_author_concentration,
+        "ctl_preprint_share": ctl_preprint_share,
+        "ctl_year_skew": ctl_year_skew,
+        "ctl_positive_only": ctl_positive_only,
+        "ctl_database_spread": ctl_database_spread,
+        "ctl_enough_papers": ctl_enough_papers,
+        "ctl_citation_coverage": ctl_citation_coverage,
+        "ctl_fulltext_share": ctl_fulltext_share,
+        "ctl_plan_coverage": ctl_plan_coverage,
+    }
+)
+
+
+def within_token_budget(target: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    used, budget = int(ctx.get("used", 0)), int(ctx.get("budget", 0))
+    if budget and used >= budget:
+        return CheckResult(
+            False,
+            f"The run has used {used:,} of its {budget:,} model tokens; {ctx.get('stage')} cannot start. "
+            "Raise RUN_TOKEN_BUDGET or start a new run.",
+            {"used": used, "budget": budget},
+        )
+    return CheckResult(True, f"{used:,} of {budget:,} tokens used.")
+
+
+CHECKS["within_token_budget"] = within_token_budget
+
+
+def report_attributions_supported(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    judged = ctx.get("attributions")
+    if judged is None:
+        return CheckResult(
+            True,
+            "Attributions could not be judged this time (the judge was unavailable); "
+            "review the citations yourself.",
+            {"checked": False},
+        )
+    unsupported = [a for a in judged if a["verdict"] == "unsupported"]
+    partial = [a for a in judged if a["verdict"] == "partially"]
+    if unsupported:
+        listing = "; ".join(
+            f"{a['section']}: {a['sentence'][:110]!r} — {a['reason']}" for a in unsupported[:4]
+        )
+        return CheckResult(
+            False,
+            f"{len(unsupported)} cited sentence(s) are not supported by the cited evidence: {listing}.",
+            {"attributions": judged},
+        )
+    return CheckResult(
+        True,
+        f"{len(judged)} cited sentence(s) judged against the evidence; {len(partial)} only partly supported.",
+        {"attributions": judged, "checked": True},
+    )
+
+
+CHECKS["report_attributions_supported"] = report_attributions_supported

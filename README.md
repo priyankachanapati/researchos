@@ -15,7 +15,9 @@ with evidence-grounded RAG, neuro-symbolic validation, energy awareness and huma
 > Identification** with rule-assigned, search-bounded gap types and a human gap-selection checkpoint, and
 > **Experiment Design + Coding** with static safety checks and execution in isolated E2B sandboxes, and
 > **Results Analysis** with computed statistics and a rule that rejects any number not found in the data,
-> and **Report Generation** with references rendered from paper metadata, PDF/DOCX export and a final review.
+> and **Report Generation** with references rendered from paper metadata, PDF/DOCX export and a final review,
+> plus the **Adaptive Research Controller** (bias/quality/drift findings, plan changes, rollback) and an
+> **Energy** dashboard (Phase 9 built; live run pending).
 > Everything is tested; Phases 0–8 are live-verified, from the research plan to an approved, exported report.
 > Grounded KB answers and live agent runs need `GROQ_API_KEY` (primary) and/or `GEMINI_API_KEY` (fallback)
 > in `backend/.env`; without them the UI says so. Results analysis and reports arrive in Phases 7–9.

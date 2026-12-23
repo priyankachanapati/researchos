@@ -624,6 +624,8 @@ class Execution(Base):
     provider: Mapped[str] = mapped_column(Text)
     duration_ms: Mapped[int | None] = mapped_column(Integer)
     timeout_s: Mapped[int] = mapped_column(Integer)
+    cpu_seconds: Mapped[float | None] = mapped_column()
+    peak_mem_mb: Mapped[float | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -662,3 +664,43 @@ class Report(Base):
     model: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ControllerFinding(Base):
+    __tablename__ = "controller_findings"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=FetchedValue())
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    owner_id: Mapped[str] = mapped_column(Text)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    stage: Mapped[ResearchStage | None] = mapped_column(_pg_enum(ResearchStage, "research_stage"))
+    kind: Mapped[str] = mapped_column(Text)
+    severity: Mapped[str] = mapped_column(Text)
+    code: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    recommendation: Mapped[str] = mapped_column(Text, server_default="")
+    status: Mapped[str] = mapped_column(Text, server_default="open")
+    approval_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class EnergyMeasurement(Base):
+    __tablename__ = "energy_measurements"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=FetchedValue())
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    owner_id: Mapped[str] = mapped_column(Text)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    job_id: Mapped[int | None] = mapped_column(BigInteger)
+    scope: Mapped[str] = mapped_column(Text)
+    stages: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
+    duration_s: Mapped[float] = mapped_column()
+    energy_kwh: Mapped[float | None] = mapped_column()
+    emissions_kg: Mapped[float | None] = mapped_column()
+    method: Mapped[str] = mapped_column(Text)
+    country_iso: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

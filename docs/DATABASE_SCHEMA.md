@@ -151,3 +151,11 @@ SELECT-only grant with an owner policy; audit trigger. Rule results (RES-001…0
 
 SELECT-only grant with an owner policy; audit and updated_at triggers. PDF/DOCX are rendered on request,
 not stored.
+
+## Implemented (migration `20261223000900_controller_energy`)
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `controller_findings` | What the controller detected | kind failure / inconsistency / bias / quality / drift; severity; `code` (CTL-…); description, evidence, recommendation; status open / addressed / dismissed (the owner may change only `status`); `approval_id` of the plan-change gate it led to |
+| `energy_measurements` | Local compute per worker job | `duration_s` measured; `energy_kwh`, `emissions_kg` estimated by CodeCarbon; `method`, `country_iso`, `details` (CPU mode, assumed TDP, power); `stages` the job ran |
+| `executions` (+columns) | Sandbox usage | `cpu_seconds`, `peak_mem_mb` measured inside the sandbox |

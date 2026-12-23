@@ -221,7 +221,7 @@ async def test_too_few_verified_papers_stops_the_run(database: Database, make_ru
             ).all()
         ]
     assert r is not None and r.status == "failed" and "LIT-002" in (r.error or "")
-    assert events[-1] == "run.failed" and "stage.failed" in events
+    assert events[-2:] == ["run.failed", "controller.finding"] and "stage.failed" in events
 
 
 async def test_source_outage_is_logged_not_fatal(database: Database, make_runner, user_project) -> None:  # type: ignore[no-untyped-def]

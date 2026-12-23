@@ -1,9 +1,9 @@
 # Agent Architecture
 
-**Status: 🟡 Phases 3–8 implemented (controller pending).** All eight agents (**Research Planning**, **Literature Analysis**,
+**Status: 🟡 Phases 3–9 implemented (Phase 9 live verification pending).** All eight agents (**Research Planning**, **Literature Analysis**,
 **Research Synthesis**, **Gap Identification**, **Experiment Design**, **Coding**, **Results Analysis** and
 **Report Generation**) are built, tested and live-verified; sandboxed execution runs on E2B. The Adaptive
-Research Controller arrives in Phase 9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
+Research Controller and energy reporting are built in Phase 9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
 
 Approved design: [ARCHITECTURE_PROPOSAL.md](ARCHITECTURE_PROPOSAL.md) §3 (agents), §9 (communication),
 §10 (HITL), §12 (controller), §13 (neuro-symbolic), §14 (energy).
@@ -29,10 +29,11 @@ Browser ──REST──▶ FastAPI (API)                     Worker process (py
   process or connection: it is resumed from its checkpoint by a `run.resume` job when the human decides.
   A worker that dies mid-node is recovered: the job is reclaimed and the graph re-runs from the last checkpoint.
 
-## Workflow graph (Phases 3–8)
+## Workflow graph (Phases 3–9)
 
 ```
-START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → literature → synthesis → gaps → gap_review ─select─▶ select_gap
+START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → literature → synthesis → controller → gaps → gap_review ─select─▶ select_gap
+      (controller ─plan change─▶ propose_plan_change → plan_change_review ◆ ─approve─▶ literature │ ─decline─▶ gaps)
       → design → design_review ◆ → coding (draft → checks → smoke, ≤ 3 attempts) → code_review ◆ → execute → analyse → report → report_review ◆ → END
   │                           │ ─revise──▶ plan                                        │     │ ─revise──▶ gaps
   │                           └ ─reject──▶ close → END                                 │     └ ─reject──▶ close → END
@@ -232,6 +233,39 @@ the Coding agent is asked for it whenever a metric is computed per item.
    (WeasyPrint) and DOCX (python-docx), so both say the same thing.
 5. **◆ Final review:** the report waits for the researcher; approval is blocked while REP errors fail.
 
+## Adaptive Research Controller (`app/controller/`, Phase 9)
+
+| Detects | How | Action |
+|---|---|---|
+| Bias (CTL-BIAS-001…006) | Snapshot of the review: one peer-reviewed venue > 50%, one author > 50%, preprints > 60%, newest paper > 5 years old or one year > 80%, no limitation and no contradiction, papers from a single database | Finding with a remedy (warning) |
+| Quality (CTL-QUAL-001…003) | Fewer than 6 papers (error); claims cite < 50% of papers; < 50% full text | Finding; too few papers proposes a plan change |
+| Drift (CTL-DRIFT-001) | < 50% of the approved plan's sub-questions addressed by a claim (error) | Plan-change proposal |
+| Failures (CTL-FAIL-001) | A run that gives up after its retries (bounded retries with backoff in the job queue) | Finding with the stage to resume from |
+| Inconsistencies | REP-002 (numbers ≠ results) and REP-008 (attribution judged against evidence) in the report stage | Repair rounds; blocking at the final review |
+| Budget (BUDGET-001) | Tokens used by the run ≥ `RUN_TOKEN_BUDGET` | The next stage refuses to start; failure finding |
+
+**Plan changes (◆):** an error finding with `propose_plan_change` makes the Planning agent redraft the
+plan with the findings as feedback; the proposal is a new plan version (author `research-controller`,
+`based_on` the approved plan) waiting at the `plan_change` gate. Approve → it becomes the approved plan
+and the literature review runs again; request changes → redrafted with the researcher's words; decline
+→ the current plan stays and the run continues to gaps. At most `MAX_PLAN_CHANGES` per run.
+
+**Rollback:** `POST /v1/projects/{id}/rollback {to}` marks approved work after `to` as superseded
+(gap selection, design, code, report; nothing is deleted, the audit log keeps every change) and starts a
+run at `to`, so later stages are redone from the last approved version. A failed run already resumes
+from its last approved artifact (`start_from: "auto"`).
+
+## Energy and cost (`app/energy/`, Phase 9)
+
+- **Measured:** tokens and latency per model call (`llm_calls`); wall clock per worker job; sandbox CPU
+  time and peak memory (getrusage inside the sandbox via a platform wrapper, `executions`).
+- **Estimated:** local compute energy and CO₂e per worker job by CodeCarbon (`energy_measurements`,
+  `method` stored: e.g. CPU load × assumed TDP + RAM; grid intensity of `ENERGY_COUNTRY_ISO`).
+- **Not estimated:** model-call energy (decision 2026-12-23).
+- The Energy tab labels every figure Measured / Estimated / Not estimated, and recommendations are
+  computed only from these numbers (token share per stage, repair overhead, failed calls, fallback use,
+  budget use).
+
 ## Symbolic rule engine (`app/symbolic/`)
 
 Rules are data (`rules/plan.toml`: id, version, severity, title, description, rationale) bound to
@@ -286,6 +320,12 @@ rule trace. `GET /v1/rules` publishes the catalogue.
 | REP-004 | error | Significance only for results the analysis found significant |
 | REP-005 | error | No novelty claims (a search-bounded "no prior work was found" is allowed) |
 | REP-006, REP-007 | warning | Related work cites ≥ 2 papers and the gap section its evidence; the analysis passed its rules |
+| REP-008 | error | Every cited sentence is judged supported (or partly) by the cited papers' verified evidence (model judge, one call per draft) |
+| CTL-BIAS-001…006 | warning | Venue, author, preprint, year concentration; positive-results-only; single database |
+| CTL-QUAL-001 | error | ≥ 6 included papers (proposes a plan change) |
+| CTL-QUAL-002, 003 | warning | Claims cite ≥ 50% of papers; ≥ 50% read in full text |
+| CTL-DRIFT-001 | error | ≥ 50% of plan sub-questions addressed (proposes a plan change) |
+| BUDGET-001 | error | A stage starts only within the run's token budget |
 
 ## Human-in-the-loop
 

@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import update
 
 from app.agents.analysis import ResultsAnalysisDraft
+from app.agents.attribution import AttributionJudgement
 from app.agents.coding import CodeDraft
 from app.agents.design import ExperimentDesign
 from app.agents.gaps import AddressingJudgement, GapSetDraft
@@ -117,6 +118,7 @@ class FakeLLM:
         design: dict[str, Any] | None = None,
         results_script: list[dict[str, Any] | None] | None = None,
         report_script: list[dict[str, Any] | None] | None = None,
+        attribution: str = "supported",  # verdict for every cited sentence, or "error"
     ) -> None:
         self.script = script
         self.prompts: list[str] = []  # planning prompts only
@@ -132,6 +134,7 @@ class FakeLLM:
         self.report_script = report_script or []
         self.report_calls = 0
         self.report_prompts: list[str] = []
+        self.attribution = attribution
 
     async def parse(
         self, *, schema: Any, system: str, user: str, agent: str, purpose: str, meter: Meter
@@ -164,6 +167,16 @@ class FakeLLM:
                 else None
             )
             item = scripted_report if scripted_report is not None else fake_report(user)
+        elif schema is AttributionJudgement:
+            if self.attribution == "error":
+                item = RuntimeError("judge unavailable")
+            else:
+                n = len(re.findall(r"^\d+\. \[", user.split("<sentences>")[1], re.M))
+                item = {
+                    "verdicts": [
+                        {"index": i, "verdict": self.attribution, "reason": "fake"} for i in range(n)
+                    ]
+                }
         elif schema is CodeDraft:
             self.code_calls += 1
             self.code_prompts.append(user)
@@ -664,7 +677,14 @@ def fake_toolkit(
 
 @pytest.fixture
 def make_runner(database: Database, database_url: str) -> Callable[[Any], Any]:
-    def factory(llm: Any, literature: LiteratureToolkit | None = None, experiments: Any = None) -> Any:
+    def factory(
+        llm: Any,
+        literature: LiteratureToolkit | None = None,
+        experiments: Any = None,
+        *,
+        max_plan_changes: int = 0,  # the 4-paper fixture always trips CTL-QUAL-001; controller tests opt in
+        token_budget: int | None = None,
+    ) -> Any:
         return WorkflowRunner.open(
             database,
             checkpoint_dsn(database_url),
@@ -672,6 +692,8 @@ def make_runner(database: Database, database_url: str) -> Callable[[Any], Any]:
             rules=default_engine(),
             literature=literature or fake_toolkit(),
             experiments=experiments or fake_experiments(),
+            max_plan_changes=max_plan_changes,
+            token_budget=token_budget,
         )
 
     return factory

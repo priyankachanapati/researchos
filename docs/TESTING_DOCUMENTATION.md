@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 8): 241 backend (+3 live E2B, skipped without a key) + 80 frontend tests, all passing
+## Current suites (through Phase 9): 252 backend (+3 live E2B, skipped without a key) + 86 frontend tests, all passing
 
 | Suite | What it proves |
 |---|---|
@@ -51,6 +51,8 @@ issues.
 | `orchestration/test_analysis_flow.py` | Real Postgres + graph: full run → analysis with per-item McNemar; a fabricated, over-claiming first draft is repaired (RES-001/002/003); all RES rules stored; re-analysis from `start_from: "analysis"` redoes nothing else; one-seed results give no test; a failed full run is never analysed and blocks `analysis` (409); RLS hides analyses. |
 | `test_report_units.py` | References from metadata (citation order, numbering, unknown keys never rendered, APA authors incl. > 20, DOI / arXiv / URL); a faithful report passes REP-001…007; invented keys, author-year, numbered and internal (E14) citations blocked; untraceable numbers blocked while record numbers pass; short sections, unsupported significance, novelty (search-bounded wording allowed), warnings; an unadjusted p-value labelled "adjusted" rejected; scientific notation matched at its written precision; export escapes markup, numbers citations, is deterministic, renders a real PDF and a DOCX with figures and references; the footer states the review status; the agent repairs an invented citation and number. |
 | `orchestration/test_report_flow.py` | Real Postgres + graph: an invented report fails REP-001/002/005 after its repairs, is never given references for unknown keys and cannot be approved (APPROVAL-001); revision with feedback builds on it; v2 approved completes the run and the project; `start_from: "report"` redoes nothing else; rejecting a later report closes the run and keeps the approved one. |
+| `test_controller_units.py` | Every CTL rule on a healthy and a crafted failing review snapshot (venue, author, preprint, year, positive-only, single database, too few papers, citation coverage, full text, drift with the unaddressed sub-questions); only quality/drift errors propose plan changes; BUDGET-001; REP-008 (unsupported blocks, judge unavailable passes with a note); the sandbox usage wrapper measures CPU and memory and keeps failures visible; recommendations computed from the numbers. |
+| `orchestration/test_controller_flow.py` | Real Postgres + graph: findings recorded and a plan change proposed behind the gate; revise with feedback; approve → new approved plan and a second literature review; decline → gaps; **fault injection**: transient failure retried, permanent failure → CTL-FAIL-001 with where to resume, next run resumes from the approved plan; rollback supersedes later approvals without deleting and redoes from design (409 during an active run); token budget stops a stage; a real CodeCarbon measurement; energy summary, findings list/dismiss and privacy over HTTP. |
 | `sandbox/test_e2b_live.py` | **Live E2B** (needs `E2B_API_KEY`): outbound network blocked, no secrets in env, timeout enforced, data files and scientific stack available. |
 | `test_schema_alignment.py` | ORM models match migrations; every public table has RLS enabled. |
 | `frontend/src/lib/__tests__/validation-format.test.ts` | zod limits equal the API's, trimming, relative time, audit descriptions derived only from diffs, list query strings. |
@@ -63,6 +65,7 @@ issues.
 | `frontend/src/components/experiments/__tests__/experiments.test.tsx` | Design view, execution card (results table, failures), code view (files, citations, attempts, smoke run), blocked code gate allowing revision. |
 | `frontend/src/components/results/__tests__/results.test.tsx` | Formatting never shows a tiny p as 0; interval chart direct labels and hover tooltip (mean, 95% CI, n); comparison table states significance only from the adjusted p-value and shows why no test ran. |
 | `frontend/src/components/reports/__tests__/reports.test.tsx` | Report prose: paragraphs, numbered citations link to references, markup shown as text; authenticated download returns the file and surfaces API errors. |
+| `frontend/src/components/controller/__tests__/controller.test.tsx` | Findings (open vs closed, recommendation, dismiss), rollback only after confirmation and never during an active run, energy formatting of tiny estimates, token bars with tooltip, plan-change explanation at the plan gate, run card points to the plan. |
 | `frontend/src/lib/__tests__/api.test.ts` | Bearer token attached, no call without a session, FastAPI error and validation messages surfaced, network failure and 204 handled. |
 
 ## Planned (per phase)

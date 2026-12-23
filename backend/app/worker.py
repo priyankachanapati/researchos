@@ -16,6 +16,7 @@ import socket
 
 from app.core.config import get_settings
 from app.db.session import Database, create_engine
+from app.energy.tracker import EnergyConfig
 from app.orchestration import jobs
 from app.orchestration.experiment_stage import build_experiment_toolkit
 from app.orchestration.literature_stage import build_toolkit, http_client
@@ -49,6 +50,9 @@ async def main() -> None:
             llm=llm,
             literature=(lit := build_toolkit(settings, client)),
             experiments=build_experiment_toolkit(settings, lit.embedder),
+            energy=EnergyConfig(settings.energy_tracking, settings.energy_country_iso),
+            token_budget=settings.run_token_budget,
+            max_plan_changes=settings.max_plan_changes,
         ) as runner,
     ):
         logger.info("worker %s ready (model: %s)", worker_id, getattr(llm, "model", "none"))

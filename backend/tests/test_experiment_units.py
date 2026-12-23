@@ -247,7 +247,9 @@ async def test_e2b_runner_isolation_settings(fake_e2b: Any) -> None:
     assert kwargs["timeout"] == 120 + 120 and kwargs["api_key"] == "e2b-test"
     box = fake_e2b["boxes"][0]
     assert box.calls[0]["envs"] == {"SMOKE": "1"}  # no secrets enter the sandbox
-    assert box.calls[0]["timeout"] == 120 and box.calls[0]["cmd"].endswith("python main.py")
+    assert box.calls[0]["timeout"] == 120
+    assert box.calls[0]["cmd"].endswith("python _researchos_run.py main.py")  # usage wrapper
+    assert "/home/user/exp/_researchos_run.py" in box.files.store
     assert "/home/user/exp/main.py" in box.files.store and "/home/user/exp/data/kb.npy" in box.files.store
     assert res.exit_code == 0 and res.results_text == '{"conditions": []}' and _Sandbox.killed == 1
 

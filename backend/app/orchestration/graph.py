@@ -27,6 +27,9 @@ from sqlalchemy import func, select, update
 
 from app.agents.planning import AGENT as PLANNING_AGENT
 from app.agents.planning import ResearchPlanDraft, run_planning_agent
+from app.controller import review as controller
+from app.controller.snapshot import review_snapshot
+from app.db.models import Approval as ApprovalRow
 from app.db.models import (
     ApprovalGate,
     ApprovalStatus,
@@ -34,6 +37,7 @@ from app.db.models import (
     Experiment,
     ExperimentCode,
     GapSet,
+    LLMCall,
     ProjectStatus,
     Report,
     ResearchGap,
@@ -78,6 +82,10 @@ REPORT_STAGE = ResearchStage.report
 REPORT_AGENT = "report-agent"
 
 
+class BudgetExceededError(ValueError):
+    """The run used its token budget (permanent: the run stops with the reason)."""
+
+
 class WorkflowState(TypedDict, total=False):
     run_id: str
     project_id: str
@@ -100,6 +108,11 @@ class WorkflowState(TypedDict, total=False):
     analysis_id: str | None
     report_id: str | None
     report_feedback: str | None
+    plan_change_reasons: list[str] | None
+    plan_change_findings: list[str] | None
+    proposed_plan_id: str | None
+    plan_change_feedback: str | None
+    plan_changes: int | None
 
 
 @dataclass
@@ -109,6 +122,8 @@ class Deps:
     rules: RuleEngine
     literature: "LiteratureToolkit | None" = None
     experiments: "ExperimentToolkit | None" = None
+    token_budget: int | None = None  # tokens per run (BUDGET-001)
+    max_plan_changes: int = 2  # controller plan-change proposals per run; 0 = findings only
 
 
 def _ref(state: WorkflowState) -> RunRef:
@@ -348,6 +363,8 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
         return {"approved_plan_id": str(approved_id)}
 
     async def _begin(ref: RunRef, stage: ResearchStage, agent: str, message: str) -> uuid.UUID:
+        if deps.token_budget:
+            await check_budget(ref, stage)
         async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
             stage_exec = await store.start_stage(s, ref, stage)
             await store.set_run(s, ref.run_id, status=RunStatus.running, current_stage=stage)
@@ -362,6 +379,38 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
                 payload={"attempt": stage_exec.attempt},
             )
             return stage_exec.id
+
+    async def check_budget(ref: RunRef, stage: ResearchStage) -> None:
+        """BUDGET-001: a stage does not start once the run has used its token budget."""
+        async with db.system_transaction() as s:
+            used = int(
+                await s.scalar(
+                    select(
+                        func.coalesce(
+                            func.sum(
+                                func.coalesce(LLMCall.input_tokens, 0)
+                                + func.coalesce(LLMCall.output_tokens, 0)
+                            ),
+                            0,
+                        )
+                    ).where(LLMCall.run_id == ref.run_id)
+                )
+                or 0
+            )
+        evals = deps.rules.evaluate(
+            "run_budget", None, {"used": used, "budget": deps.token_budget, "stage": stage.value}
+        )
+        if any(e.blocking for e in evals):
+            async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+                await store.save_evaluations(
+                    s,
+                    ref,
+                    stage_execution_id=None,
+                    target_type="run_budget",
+                    target_id=ref.run_id,
+                    evaluations=evals,
+                )
+            raise BudgetExceededError(next(e.explanation for e in evals if e.blocking))
 
     async def _fail(
         ref: RunRef, stage_id: uuid.UUID, stage: ResearchStage, agent: str, exc: Exception
@@ -1210,6 +1259,190 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
             "close_reason": "report" if kind == "reject" else None,
         }
 
+    # ------------------------------------------------------------------ controller (Phase 9)
+
+    async def controller_node(state: WorkflowState) -> dict[str, Any]:
+        """Bias / quality / drift review of the literature and synthesis."""
+        ref = _ref(state)
+        plan, _question = await _context(ref, state)
+        snap = await review_snapshot(
+            db,
+            ref.project_id,
+            ref.run_id,
+            uuid.UUID(str(state["synthesis_id"])) if state.get("synthesis_id") else None,
+            plan,
+        )
+        decision = await controller.review(db, deps.rules, ref, SYN_STAGE, snap)
+        can_change = int(state.get("plan_changes") or 0) < deps.max_plan_changes
+        propose = decision.propose_plan_change and can_change
+        async with db.system_transaction(actor_type="agent", actor_id=controller.AGENT) as s:
+            await store.emit(
+                s,
+                ref,
+                agent=controller.AGENT,
+                type="controller.reviewed",
+                stage=SYN_STAGE,
+                message=f"Controller review of the literature: {decision.summary}"
+                + (" · proposing a plan change for your approval" if propose else ""),
+                payload={"findings": len(decision.findings), "propose_plan_change": propose},
+            )
+        return {
+            "plan_change_reasons": decision.reasons if propose else None,
+            "plan_change_findings": [str(f.id) for f in decision.findings if f.severity == "error"]
+            if propose
+            else None,
+            "plan_change_feedback": None,
+        }
+
+    async def propose_plan_change_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        if deps.llm is None:
+            raise LLMNotConfiguredError(
+                "No model credentials are configured (GROQ_API_KEY or GEMINI_API_KEY)."
+            )
+        current = uuid.UUID(str(state["approved_plan_id"]))
+        reasons = state.get("plan_change_reasons") or []
+        human = state.get("plan_change_feedback")
+        feedback = (
+            "The research controller found problems with the literature review that this plan produced:\n"
+            + "\n".join(f"- {r}" for r in reasons)
+            + "\nRevise the plan (search queries, scope, sub-questions) to address them, "
+            "keeping the research question."
+            + (f"\nResearcher's feedback on the previous proposal: {human}" if human else "")
+        )
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            project, question = await store.project_context(s, ref.project_id)
+            previous = await s.get(ResearchPlan, current)
+            assert previous is not None and question is not None
+            stage_exec = await store.start_stage(s, ref, STAGE)
+            await store.set_run(s, ref.run_id, status=RunStatus.running, current_stage=STAGE)
+            await store.emit(
+                s,
+                ref,
+                agent=controller.AGENT,
+                type="stage.started",
+                stage=STAGE,
+                message="Drafting a plan change for the controller's findings",
+                payload={"attempt": stage_exec.attempt, "reasons": reasons},
+            )
+            domain, context, question_text, stage_id = (
+                project.domain,
+                project.description,
+                question.text,
+                stage_exec.id,
+            )
+        try:
+            result = await run_planning_agent(
+                llm=deps.llm,
+                rules=deps.rules,
+                meter=store.make_meter(db, ref, stage_id, STAGE),
+                question=question_text,
+                context=context,
+                domain=domain,
+                revision_feedback=feedback,
+                previous_plan=ResearchPlanDraft.model_validate(previous.content),
+            )
+        except Exception as exc:
+            await _fail(ref, stage_id, STAGE, controller.AGENT, exc)
+            raise
+        async with db.system_transaction(actor_type="agent", actor_id=controller.AGENT) as s:
+            plan = await store.save_plan(
+                s,
+                ref,
+                content=result.plan.model_dump(mode="json"),
+                rules_passed=result.passed,
+                author_type="agent",
+                author_id=controller.AGENT,
+                based_on=current,
+                revision_feedback=feedback,
+            )
+            await store.save_evaluations(
+                s,
+                ref,
+                stage_execution_id=stage_id,
+                target_type="research_plan",
+                target_id=plan.id,
+                evaluations=result.evaluations,
+            )
+            await store.finish_stage(
+                s, stage_id, StageStatus.waiting_approval, output_type="research_plan", output_id=plan.id
+            )
+        return {"proposed_plan_id": str(plan.id), "decision": None}
+
+    async def plan_change_review_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        plan_id = uuid.UUID(str(state["proposed_plan_id"]))
+        async with db.system_transaction() as s:
+            plan = await s.get(ResearchPlan, plan_id)
+            assert plan is not None
+            failing = await store.failing_rules(s, plan_id)
+        decision = await _gate(
+            ref,
+            gate=ApprovalGate.plan_change,
+            stage=STAGE,
+            target_type="research_plan",
+            target_id=plan_id,
+            version=plan.version,
+            summary={
+                "reasons": state.get("plan_change_reasons") or [],
+                "based_on": state.get("approved_plan_id"),
+                "failing_rules": failing,
+            },
+            waiting=f"The controller proposes plan v{plan.version}; waiting for your approval",
+        )
+        finding_ids = [uuid.UUID(f) for f in state.get("plan_change_findings") or []]
+        async with db.system_transaction() as s:
+            approval = await s.scalar(
+                select(ApprovalRow)
+                .where(ApprovalRow.target_id == plan_id)
+                .order_by(ApprovalRow.created_at.desc())
+                .limit(1)
+            )
+        if approval is not None and finding_ids:
+            await controller.link_approval(db, finding_ids, approval.id)
+        kind = decision["decision"]
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            if kind == "approve":
+                await s.execute(
+                    update(ResearchPlan)
+                    .where(
+                        ResearchPlan.project_id == ref.project_id,
+                        ResearchPlan.status.in_(["pending_approval", "approved"]),
+                        ResearchPlan.id != plan_id,
+                    )
+                    .values(status="superseded")
+                )
+                await s.execute(
+                    update(ResearchPlan).where(ResearchPlan.id == plan_id).values(status="approved")
+                )
+            else:
+                status = "superseded" if kind == "request_revision" else "rejected"
+                await s.execute(update(ResearchPlan).where(ResearchPlan.id == plan_id).values(status=status))
+            await store.emit(
+                s,
+                ref,
+                agent=ENGINE,
+                type="approval.decided",
+                stage=STAGE,
+                message={
+                    "approve": f"You approved plan change v{plan.version}; repeating the literature review",
+                    "request_revision": "You asked the controller for a different plan change",
+                    "reject": "You declined the plan change; continuing with the current plan",
+                }[kind],
+                payload={"decision": kind, "feedback": decision.get("feedback")},
+            )
+        if kind == "approve":
+            await controller.set_status(db, finding_ids, "addressed")
+            return {
+                "decision": decision,
+                "approved_plan_id": str(plan_id),
+                "plan_changes": int(state.get("plan_changes") or 0) + 1,
+            }
+        return {
+            "decision": decision,
+            "plan_change_feedback": decision.get("feedback") if kind == "request_revision" else None,
+        }
+
     async def close_node(state: WorkflowState) -> dict[str, Any]:
         ref = _ref(state)
         reason = state.get("close_reason") or "plan"
@@ -1279,6 +1512,15 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
         kind = (state.get("decision") or {}).get("decision")
         return {"approve": END, "request_revision": "report", "reject": "close"}[str(kind)]  # type: ignore[return-value]
 
+    def route_controller(state: WorkflowState) -> Literal["propose_plan_change", "gaps"]:
+        return "propose_plan_change" if state.get("plan_change_reasons") else "gaps"
+
+    def route_plan_change(state: WorkflowState) -> Literal["literature", "propose_plan_change", "gaps"]:
+        kind = (state.get("decision") or {}).get("decision")
+        return {"approve": "literature", "request_revision": "propose_plan_change", "reject": "gaps"}[
+            str(kind)
+        ]  # type: ignore[return-value]
+
     def route_gaps(state: WorkflowState) -> Literal["select_gap", "gaps", "close"]:
         kind = (state.get("decision") or {}).get("decision")
         return {"approve": "select_gap", "request_revision": "gaps", "reject": "close"}[str(kind)]  # type: ignore[return-value]
@@ -1290,6 +1532,9 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     g.add_node("literature", literature_node)
     g.add_node("synthesis", synthesis_node)
     g.add_node("gaps", gaps_node)
+    g.add_node("controller", controller_node)
+    g.add_node("propose_plan_change", propose_plan_change_node)
+    g.add_node("plan_change_review", plan_change_review_node)
     g.add_node("gap_review", gap_review_node)
     g.add_node("select_gap", select_gap_node)
     g.add_node("design", design_node)
@@ -1320,7 +1565,16 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     )
     g.add_edge("approve_plan", "literature")
     g.add_edge("literature", "synthesis")
-    g.add_edge("synthesis", "gaps")
+    g.add_edge("synthesis", "controller")
+    g.add_conditional_edges(
+        "controller", route_controller, {"propose_plan_change": "propose_plan_change", "gaps": "gaps"}
+    )
+    g.add_edge("propose_plan_change", "plan_change_review")
+    g.add_conditional_edges(
+        "plan_change_review",
+        route_plan_change,
+        {"literature": "literature", "propose_plan_change": "propose_plan_change", "gaps": "gaps"},
+    )
     g.add_edge("gaps", "gap_review")
     g.add_conditional_edges(
         "gap_review", route_gaps, {"select_gap": "select_gap", "gaps": "gaps", "close": "close"}

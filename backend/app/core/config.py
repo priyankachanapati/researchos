@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     sandbox_smoke_timeout_s: int = Field(default=180, ge=30, le=900)
     max_code_attempts: int = Field(default=3, ge=1, le=6)
     require_code_approval: bool = True
+    # Energy and budgets (Phase 9)
+    energy_tracking: bool = True  # CodeCarbon estimate of local compute per worker job
+    energy_country_iso: str = "IND"  # grid carbon intensity used by CodeCarbon
+    run_token_budget: int = 500_000  # model tokens per run before a stage refuses to start
+    max_plan_changes: int = 2  # controller plan-change proposals per run (0 = findings only)
 
     _split_parties = field_validator("clerk_authorized_parties", mode="before")(_split_csv)
     _split_origins = field_validator("cors_origins", mode="before")(_split_csv)

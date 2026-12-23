@@ -14,7 +14,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ✅ 2026-12-23 (live E2B run verified) |
 | 7. Results analysis | Statistics, charts, number-matching rule | ✅ 2026-12-23 (live-verified) |
 | 8. Report | Report agent, deterministic references, PDF/DOCX export | ✅ 2026-12-23 (live-verified through the final review) |
-| 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | ⏳ |
+| 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | 🟡 2026-12-23 (built and tested; live run pending) |
 | 10. Hardening & evaluation | Playwright E2E, security review, deployment, evaluation metrics | ⏳ |
 
 ## Phase 0 — Foundations (✅ complete)
@@ -222,3 +222,24 @@ exported PDF states the approval.
 **Open (carried to Phase 9):** attribution errors (a sentence not supported by its cited paper's
 evidence) pass every REP rule and need an evidence-entailment check; report prompts exceed Groq's
 free-tier request size, so Gemini writes them.
+
+## Phase 9 — Adaptive Research Controller and energy (🟡 built and tested; live run pending)
+
+**Built**
+- Migration `…0900_controller_energy`: `controller_findings`, `energy_measurements`, sandbox CPU/memory.
+- Controller after synthesis: CTL-BIAS-001…006, CTL-QUAL-001…003, CTL-DRIFT-001 on a deterministic review
+  snapshot → findings; quality/drift errors → plan-change proposal (Planning agent) at the ◆ `plan_change`
+  gate (approve → literature again; revise; decline → gaps), at most `MAX_PLAN_CHANGES` per run.
+- Failures: bounded retries (existing), then CTL-FAIL-001 with where to resume; rollback endpoint that
+  supersedes later approvals (nothing deleted) and restarts at the chosen stage.
+- Inconsistency: REP-008 attribution judge (carried from Phase 8); report prompt about 40% smaller so the
+  primary provider accepts it.
+- Energy: CodeCarbon per worker job (estimated, method stored), sandbox CPU/peak memory (measured), tokens
+  and latency (measured), LLM energy not estimated (decision 2026-12-23); BUDGET-001 token budget.
+- UI: Controller panel on Agent activity (findings, dismiss, rollback), plan-change explanation at the
+  plan gate, Energy tab (Measured/Estimated tags, tokens by stage, models, sandbox, methods,
+  recommendations).
+
+**Verification:** backend 252 tests (+3 live E2B), frontend 86, including fault-injection tests (failing
+agent → retry → failure → resume; rollback). The Energy and Controller views render the live project's
+data. **Not yet run live:** a new run through the controller, the attribution judge and energy tracking.

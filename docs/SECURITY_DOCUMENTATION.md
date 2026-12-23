@@ -119,6 +119,15 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 - References are rendered from verified paper metadata only; citation keys the model invents are never
   rendered (REP-001 blocks the report).
 
+## Controller and energy (Phase 9)
+- Researchers may change only the `status` of their own findings (column grant + RLS); everything else
+  is written by the worker.
+- Rollback never deletes: it marks approvals superseded (audited) and starts a normal run, subject to
+  the same start guards (one active run per project).
+- The sandbox usage wrapper is platform code written next to the generated code; it adds no network,
+  secret or file access beyond writing `_researchos_usage.json` in the working directory.
+- CodeCarbon runs offline (`OfflineEmissionsTracker`, no API calls, no files written).
+
 ## Required Clerk configuration
 Clerk Dashboard → Sessions → Customize session token:
 ```json
