@@ -272,3 +272,17 @@ No new dependencies or services.
 
 **Issue found by tests and fixed:** the run card only recognised completed reviews when a run had stopped
 at synthesis or gaps; runs that went further (design/coding) made it forget earlier stages.
+
+## 2026-12-23 — Live E2B sandbox verification
+
+With `E2B_API_KEY` configured, `tests/sandbox/test_e2b_live.py` ran against real E2B.
+
+- **First run failed the network test**: a raw `socket.create_connection(("1.1.1.1", 443))` succeeded
+  even with `allow_internet_access=False`. Investigation (same result with an explicit
+  `network={"deny_out": ["0.0.0.0/0"]}`): E2B's egress layer completes the TCP handshake to outside IPs
+  and then drops the connection. No data flows: HTTP to raw IPs gets no response (0 bytes), TLS
+  handshakes fail, UDP DNS times out, HTTPS to hostnames and name resolution fail.
+- The test was too naive (it treated a completed connect as "open"). It now asserts that no data can be
+  exchanged over HTTP, HTTPS, raw TCP, TLS or UDP, and that names do not resolve.
+- Result: **3/3 live tests pass** — no data exchange with the internet, no secrets in the sandbox
+  environment, timeouts enforced, dataset files and the scientific stack available.

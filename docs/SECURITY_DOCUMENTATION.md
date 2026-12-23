@@ -95,7 +95,10 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 ### Generated code (Phase 6)
 - **Never on our servers:** generated code runs only in E2B microVM sandboxes, one fresh sandbox per run,
   destroyed afterwards (E2B also expires it at its timeout).
-- **No network:** sandboxes are created with `allow_internet_access=False` (all outbound traffic denied).
+- **No network:** sandboxes are created with `allow_internet_access=False`. Verified live: no data can be
+  exchanged with the internet (HTTP, HTTPS, TLS, UDP DNS and name resolution all fail). E2B's egress
+  layer still completes a TCP handshake to outside IPs before dropping the connection, so a bare
+  `connect()` succeeds but carries no data.
 - **No secrets:** the sandbox receives only the code, dataset files and `SMOKE`; model and database keys
   never enter it.
 - **Hard limits:** smoke runs 180 s, full runs ≤ `SANDBOX_MAX_MINUTES` (10 min by default).

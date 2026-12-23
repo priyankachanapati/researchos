@@ -18,23 +18,44 @@ def runner() -> E2BRunner:
 
 
 async def test_network_is_blocked_and_results_are_returned() -> None:
+    """No data can be exchanged with the internet. Note: E2B's egress layer completes the TCP
+    handshake to outside IPs and then drops the connection, so a bare connect() "succeeds";
+    what matters is that no bytes come back (HTTP, TLS, UDP DNS, name resolution)."""
     code = (
-        "import json, socket\n"
-        "try:\n"
-        "    socket.create_connection(('1.1.1.1', 443), timeout=5)\n"
-        "    net = 'open'\n"
-        "except OSError as exc:\n"
-        "    net = 'blocked: ' + type(exc).__name__\n"
-        "import os\n"
+        "import json, os, socket, ssl, urllib.request\n"
+        "out = {}\n"
+        "def probe(name, fn):\n"
+        "    try:\n"
+        "        out[name] = 'OPEN: ' + str(fn())[:80]\n"
+        "    except Exception as exc:\n"
+        "        out[name] = 'blocked: ' + type(exc).__name__\n"
+        "probe('https_host', lambda: urllib.request.urlopen('https://example.com', timeout=8).status)\n"
+        "probe('http_ip', lambda: urllib.request.urlopen('http://1.1.1.1/', timeout=8).status)\n"
+        "probe('dns_name', lambda: socket.gethostbyname('pypi.org'))\n"
+        "def raw():\n"
+        "    s = socket.create_connection(('1.1.1.1', 80), timeout=5); s.settimeout(6)\n"
+        "    s.sendall(b'GET / HTTP/1.0\\r\\nHost: 1.1.1.1\\r\\n\\r\\n'); data = s.recv(200)\n"
+        "    if not data: raise ConnectionError('closed without data')\n"
+        "    return data\n"
+        "probe('raw_tcp_data', raw)\n"
+        "def tls():\n"
+        "    ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE\n"
+        "    return ctx.wrap_socket(socket.create_connection(('8.8.8.8', 443), timeout=5)).version()\n"
+        "probe('tls_ip', tls)\n"
+        "def udp():\n"
+        "    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); u.settimeout(4)\n"
+        "    u.sendto(b'\\x12\\x34\\x01\\x00\\x00\\x01\\x00\\x00\\x00\\x00\\x00\\x00\\x07example\\x03com\\x00\\x00\\x01\\x00\\x01', ('8.8.8.8', 53))\n"
+        "    return len(u.recvfrom(512)[0])\n"
+        "probe('udp_dns', udp)\n"
         "leaked = sorted(k for k in os.environ if any(s in k for s in ('KEY', 'TOKEN', 'SECRET', 'GROQ', 'GEMINI')))\n"
-        "json.dump({'net': net, 'leaked': leaked, 'smoke': os.environ.get('SMOKE')}, open('results.json', 'w'))\n"
+        "json.dump({'net': out, 'leaked': leaked, 'smoke': os.environ.get('SMOKE')}, open('results.json', 'w'))\n"
     )
-    res = await runner().run(ExecutionRequest({"main.py": code}, {}, "main.py", 60, smoke=True))
+    res = await runner().run(ExecutionRequest({"main.py": code}, {}, "main.py", 90, smoke=True))
     assert res.error is None and res.exit_code == 0, res.stderr
     import json
 
     out = json.loads(res.results_text or "{}")
-    assert out["net"].startswith("blocked"), out
+    assert all(v.startswith("blocked") for v in out["net"].values()), out["net"]
     assert out["leaked"] == [] and out["smoke"] == "1"
 
 
