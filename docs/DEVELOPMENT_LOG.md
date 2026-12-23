@@ -349,3 +349,33 @@ result in the predicted direction.
 **Reviewing the output found** one phrase the rules cannot catch: H3's interpretation says the t-test
 "matches the design", which is true of the test but not of its unit; the limitations state the
 mismatch correctly.
+
+## 2026-12-23 — Per-question re-run and code-feedback carry-over
+
+**Re-run:** the researcher re-ran the code from the approved design so the analysis could test per
+question. The fresh code (v3) wrote `per_item` values but scored the 15 off-topic questions again: the
+v2 code-gate request ("answerable questions only") was lost, because code written from a design never
+saw earlier code feedback. The researcher requested the change again; v4 did exactly that and passed
+its smoke run; approved.
+
+**Platform fix:** `run_coding` now passes every earlier code-gate request for the same design to the
+coding agent ("Earlier requests for this design's code, which still apply"), so a fix asked for once is
+not silently dropped when code is regenerated. Tested in `test_experiment_flow.py`.
+
+**Full run + analysis v4 (62 answerable questions, paired by question, all RES rules passing):**
+
+| Metric | dense_only | rrf_hybrid | Δ (95% CI) | Test | Holm-adjusted p |
+|---|---|---|---|---|---|
+| coverage@10 | 0.968 | 0.935 | −0.032 (−0.077, 0.013) | exact McNemar (2 vs 0 discordant) | 0.5 |
+| precision@10 | 0.550 | 0.479 | −0.071 (−0.109, −0.033) | paired t-test (Wilcoxon p = 0.0007) | 0.0009 |
+| latency (ms) | 5.52 | 9.00 | +3.48 (3.38, 3.58) | paired t-test | < 0.0001 |
+
+In this setup the TF-IDF + RRF hybrid had significantly lower precision@10 and higher latency than
+dense-only retrieval; coverage did not differ significantly (only 2 discordant questions, so that
+test has little power). Caveats found by reading the code: absolute latencies are inflated because the
+float16 chunk embeddings are converted on every query in both conditions (the difference is still the
+hybrid's overhead); TF-IDF stands in for BM25, which v4's notes no longer mention and the analysis
+therefore did not list as a limitation; precision now counts gold chunks per the design's definition
+(v2 counted distinct documents), so v2 and v4 precision values are not comparable.
+
+**UI:** the statistics card no longer doubles the full stop after the design's test text.

@@ -192,7 +192,7 @@ function Body({ d }: { d: AnalysisDetail }) {
         <CardHeader>
           <CardTitle>Statistics</CardTitle>
           <CardDescription>
-            Every treatment against the control. Design&apos;s named test: {stats.design_test || "not stated"}.
+            Every treatment against the control. Design&apos;s named test: {stats.design_test.replace(/\.\s*$/, "") || "not stated"}.
           </CardDescription>
         </CardHeader>
         <CardContent>

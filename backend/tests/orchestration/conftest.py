@@ -124,6 +124,7 @@ class FakeLLM:
         self.code_script = code_script if code_script is not None else ["bad_import", "good"]
         self.design = design
         self.code_calls = 0
+        self.code_prompts: list[str] = []
         self.results_script = results_script or []
         self.results_calls = 0
 
@@ -151,6 +152,7 @@ class FakeLLM:
             item = scripted if scripted is not None else fake_results_analysis(user)
         elif schema is CodeDraft:
             self.code_calls += 1
+            self.code_prompts.append(user)
             kind = self.code_script[min(self.code_calls, len(self.code_script)) - 1]
             item = fake_code(kind, user)
         else:

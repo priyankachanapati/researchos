@@ -172,6 +172,15 @@ async def test_failing_code_cannot_be_approved_until_revised(
         await cm.__aexit__(None, None, None)
     assert (await _run(database, user, run_id)).status == "completed"
 
+    # Code written again from the same design keeps the researcher's earlier request
+    again = await start_run(database, user, project_id, OPTS, "coding")
+    llm2 = FakeLLM([valid_plan()], code_script=["good"])
+    async with make_runner(llm2) as runner2:
+        await drain(runner2, again.id)
+    prompt = llm2.code_prompts[0]
+    assert "Earlier requests for this design's code" in prompt
+    assert "(on code v1) Guard against division by zero." in prompt
+
 
 async def test_design_breaking_rules_cannot_be_approved(
     database: Database, make_runner, user_project

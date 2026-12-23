@@ -280,6 +280,20 @@ def classify(result: ExecutionResult, design: dict[str, Any]) -> tuple[str, Any,
     return ("succeeded", parsed, []) if not problems else ("invalid_results", None, problems)
 
 
+def combined_feedback(current: str | None, earlier: list[tuple[int, str]]) -> str | None:
+    """The researcher's feedback for this draft plus every earlier code-gate request for the same
+    design, so a fix asked for once is not dropped when code is written again from the design."""
+    lines = [
+        f"- (on code v{v - 1}) {text.strip()}"
+        for v, text in earlier
+        if text and text.strip() != (current or "").strip()
+    ]
+    if not lines:
+        return current
+    carried = "Earlier requests for this design's code, which still apply:\n" + "\n".join(lines)
+    return f"{current}\n\n{carried}" if current else carried
+
+
 async def run_coding(
     *,
     db: Database,
@@ -298,9 +312,20 @@ async def run_coding(
     async with db.system_transaction() as s:
         exp = await s.get(Experiment, experiment_id)
         prev_row = await s.get(ExperimentCode, previous_code_id) if previous_code_id else None
+        earlier = (
+            await s.execute(
+                select(ExperimentCode.version, ExperimentCode.revision_feedback)
+                .where(
+                    ExperimentCode.experiment_id == experiment_id,
+                    ExperimentCode.revision_feedback.is_not(None),
+                )
+                .order_by(ExperimentCode.version)
+            )
+        ).all()
     if exp is None:
         raise ExperimentError("The approved experiment design is missing.")
     design = exp.content
+    prompt_feedback = combined_feedback(feedback, [(v, f) for v, f in earlier if f])
     dataset_ids = [d.get("dataset_id", "") for d in design.get("datasets", [])]
     embedder = toolkit.embedder()
     passages = await kb_passages(db, embedder, design)
@@ -333,7 +358,7 @@ async def run_coding(
             passages=passages,
             previous=previous,
             problems=problems,
-            feedback=feedback if attempt == 1 else None,
+            feedback=prompt_feedback if attempt == 1 else None,
         )
         citations = coding_agent.check_citations(draft, passages)
         files = {f.path: f.content for f in draft.files}

@@ -195,6 +195,7 @@ DEVELOPMENT_LOG.md). Results then held per-seed averages only; Phase 7 added opt
 including a test that a fabricated number is rejected. Live with Groq on the verification project (see
 DEVELOPMENT_LOG.md): 1 of 3 comparisons significant (latency), all RES errors passing.
 
-**Open:** the verification run's results are seed-level only (3 seeds), so its tests have little power;
-re-running the code under the new contract would give per-question tests. Charts are for the screen;
-report figures come with Phase 8.
+**Per-question re-run:** code v4 reported per-question values; analysis v4 tests 62 questions (see
+DEVELOPMENT_LOG.md). Regenerated code now receives earlier code-gate requests for the same design.
+
+**Open:** charts are for the screen; report figures come with Phase 8.

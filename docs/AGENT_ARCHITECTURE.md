@@ -175,7 +175,9 @@ bundled toy datasets. Exports are cached by corpus state.
    validated against the design's conditions and metrics.
 4. **Repair:** any failure (rule violations, stderr tail, results problems) goes back to the agent, up to
    3 attempts. The final draft is offered at the ◆ code gate; code that never passed cannot be approved
-   (CODEGATE-001). `REQUIRE_CODE_APPROVAL=false` auto-approves code that passed.
+   (CODEGATE-001). `REQUIRE_CODE_APPROVAL=false` auto-approves code that passed. When code is written again
+   from the same design (a new run from `coding`), every earlier code-gate request for that design is
+   passed to the agent as still applying.
 5. **Full run:** approved code in a fresh sandbox, within the design budget (≤ `SANDBOX_MAX_MINUTES`);
    results.json validated and stored (`executions`). A failed run fails the workflow with the reason and
    keeps the record; an unreachable sandbox is retried with backoff.
