@@ -21,7 +21,7 @@ const GATE_LABEL: Record<Approval["gate"], string> = {
   report: "Final report",
 };
 
-const GATE_PAGE: Partial<Record<Approval["gate"], string>> = { plan: "plan", gap: "gaps", design: "experiment", code: "experiment" };
+const GATE_PAGE: Partial<Record<Approval["gate"], string>> = { plan: "plan", gap: "gaps", design: "experiment", code: "experiment", report: "report" };
 
 const STATUS_LABEL: Record<Approval["status"], string> = {
   pending: "Pending",

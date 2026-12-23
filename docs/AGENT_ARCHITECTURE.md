@@ -1,9 +1,9 @@
 # Agent Architecture
 
-**Status: 🟡 Phases 3–7 implemented.** The orchestration core and the **Research Planning**, **Literature
-Analysis**, **Research Synthesis**, **Gap Identification**, **Experiment Design**, **Coding** and **Results
-Analysis** agents are built, tested and live-verified; sandboxed execution runs on E2B. Report and the
-Adaptive Research Controller arrive in Phases 8–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
+**Status: 🟡 Phases 3–8 implemented.** All eight agents (**Research Planning**, **Literature Analysis**,
+**Research Synthesis**, **Gap Identification**, **Experiment Design**, **Coding**, **Results Analysis** and
+**Report Generation**) are built, tested and live-verified; sandboxed execution runs on E2B. The Adaptive
+Research Controller arrives in Phase 9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
 
 Approved design: [ARCHITECTURE_PROPOSAL.md](ARCHITECTURE_PROPOSAL.md) §3 (agents), §9 (communication),
 §10 (HITL), §12 (controller), §13 (neuro-symbolic), §14 (energy).
@@ -29,11 +29,11 @@ Browser ──REST──▶ FastAPI (API)                     Worker process (py
   process or connection: it is resumed from its checkpoint by a `run.resume` job when the human decides.
   A worker that dies mid-node is recovered: the job is reclaimed and the graph re-runs from the last checkpoint.
 
-## Workflow graph (Phases 3–7)
+## Workflow graph (Phases 3–8)
 
 ```
 START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → literature → synthesis → gaps → gap_review ─select─▶ select_gap
-      → design → design_review ◆ → coding (draft → checks → smoke, ≤ 3 attempts) → code_review ◆ → execute → analyse → END
+      → design → design_review ◆ → coding (draft → checks → smoke, ≤ 3 attempts) → code_review ◆ → execute → analyse → report → report_review ◆ → END
   │                           │ ─revise──▶ plan                                        │     │ ─revise──▶ gaps
   │                           └ ─reject──▶ close → END                                 │     └ ─reject──▶ close → END
   ├─(continue from the approved plan)───────────────────────▶ literature               │
@@ -54,13 +54,14 @@ START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → l
 | `design` / `design_review` | Experiment design and its ◆ gate (revise → new version with feedback; reject → close). |
 | `coding` / `code_review` | Code with checks, smoke runs and repairs, then the ◆ code gate (optional). |
 | `execute` | Full sandbox run (`completed_through = coding`); a failed run fails the workflow and is never analysed. |
-| `analyse` | Results analysis (below); completes the run (`completed_through = results`). |
+| `analyse` | Results analysis (below); `completed_through = results`. |
+| `report` / `report_review` | Report (below) and the ◆ final review: approve completes the run (`completed_through = report`) and marks the project completed; revise writes a new version with the feedback; reject closes the run. |
 | `close` | Rejection: cancels the run and pauses the project. |
 
 `POST /v1/projects/{id}/runs` with `start_from: "auto"` (default) continues from the furthest completed
 work for the **current** question version (synthesis → gaps, approved plan → literature); `"planning"`,
-`"literature"`, `"gaps"`, `"design"`, `"coding"` and `"analysis"` (re-analyse the latest successful full
-run of the approved design) choose explicitly.
+`"literature"`, `"gaps"`, `"design"`, `"coding"`, `"analysis"` (re-analyse the latest successful full
+run of the approved design) and `"report"` (write a new report from its latest analysis) choose explicitly.
 
 State (`WorkflowState`) holds only ids and the decision; every artifact lives in its own table, so the
 checkpoint stays small and all content is queryable and auditable.
@@ -213,6 +214,24 @@ value below 1 only if it is exact, so 0.97 can never be written as "1".
 The results contract gained an optional `per_item` object per condition (`{item id: {metric: value}}`);
 the Coding agent is asked for it whenever a metric is computed per item.
 
+## Report Generation agent (`app/agents/report.py`, `app/reports/`, `app/orchestration/report_stage.py`)
+
+1. **Context** (`app/reports/context.py`, deterministic): the question and objectives; the verified,
+   included papers keyed P1…Pn in review order, each with up to four verified finding/limitation quotes;
+   synthesis claims with their papers; the selected gap with its evidence; the approved design; the
+   executed code (version, verified documentation citations); the execution; the analysis (statistics and
+   interpretation); the workflow seed. Internal evidence labels (E14) are stripped. The context is stored
+   with the report.
+2. **Prose:** the agent writes title, abstract and seven sections, citing papers only by key and
+   attributing only what a paper's evidence, the claims or the gap evidence say.
+3. **Rules** REP-001…007 (below); blocking violations go back for up to two repairs.
+4. **Deterministic rendering:** keys become numbers in order of first citation; the reference list is
+   rendered (APA style) from paper metadata, and unknown keys are never rendered. Tables (comparisons,
+   descriptives), figures (matplotlib, mean and 95% CI per condition) and a reproducibility appendix are
+   generated from the record. `app/reports/document.py` builds one block list and renders it to PDF
+   (WeasyPrint) and DOCX (python-docx), so both say the same thing.
+5. **◆ Final review:** the report waits for the researcher; approval is blocked while REP errors fail.
+
 ## Symbolic rule engine (`app/symbolic/`)
 
 Rules are data (`rules/plan.toml`: id, version, severity, title, description, rationale) bound to
@@ -261,6 +280,12 @@ rule trace. `GET /v1/rules` publishes the catalogue.
 | RES-004 | error | Only a successful full run with a valid results.json is analysed |
 | RES-005, RES-006 | warning | Every testable hypothesis has a finding; limitations are stated |
 | RES-007 | warning | Each comparison has ≥ 5 paired units (statistics) |
+| REP-001 | error | Papers cited only by known keys; no author-year, numbered or internal (E14) citations |
+| REP-002 | error | Every number traces to the statistics, design, papers, claims or provenance; a value labelled "adjusted p" must be an adjusted p-value |
+| REP-003 | error | Title, abstract (≤ 300 words) and every section present (≥ 40 words) |
+| REP-004 | error | Significance only for results the analysis found significant |
+| REP-005 | error | No novelty claims (a search-bounded "no prior work was found" is allowed) |
+| REP-006, REP-007 | warning | Related work cites ≥ 2 papers and the gap section its evidence; the analysis passed its rules |
 
 ## Human-in-the-loop
 

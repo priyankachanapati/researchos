@@ -94,10 +94,14 @@ async def test_design_code_execute_end_to_end(database: Database, make_runner, u
         assert code.kb_citations == [] or all("verified" in c for c in code.kb_citations)
         await approve_gate(database, user, run_id, "code")
         await drain(runner, run_id)
+        waiting = await _run(database, user, run_id)
+        assert waiting.status == "waiting_approval" and waiting.current_stage == "report"
+        await approve_gate(database, user, run_id, "report")
+        await drain(runner, run_id)
     finally:
         await cm.__aexit__(None, None, None)
     r = await _run(database, user, run_id)
-    assert r.status == "completed" and r.completed_through == "results"
+    assert r.status == "completed" and r.completed_through == "report"
     assert [x.smoke for x in sandbox.requests] == [True, False] and sandbox.requests[1].timeout_s == 5 * 60
     async with database.user_transaction(user) as s:
         executions = (
@@ -110,10 +114,15 @@ async def test_design_code_execute_end_to_end(database: Database, make_runner, u
         executions[1].results is not None and executions[1].results["conditions"][0]["name"] == "dense_only"
     )
     events = await _events(database, user, run_id)
-    assert events.count("coding.attempt") == 2 and [e for e in events if e != "llm.call"][-4:] == [
+    tail = [e for e in events if e != "llm.call"]
+    assert events.count("coding.attempt") == 2 and tail[-8:] == [
         "execution.finished",
         "stage.started",
         "analysis.created",
+        "stage.started",
+        "report.created",
+        "approval.requested",
+        "approval.decided",
         "run.completed",
     ]
 
@@ -167,6 +176,8 @@ async def test_failing_code_cannot_be_approved_until_revised(
         ]
         assert versions[1].revision_feedback == "Guard against division by zero."
         await approve_gate(database, user, run_id, "code")
+        await drain(runner, run_id)
+        await approve_gate(database, user, run_id, "report")
         await drain(runner, run_id)
     finally:
         await cm.__aexit__(None, None, None)
@@ -282,6 +293,8 @@ async def test_code_gate_can_be_switched_off(database: Database, make_runner, us
     try:
         await approve_gate(database, user, run_id, "design")
         await drain(runner, run_id)
+        await approve_gate(database, user, run_id, "report")  # the final review is never skipped
+        await drain(runner, run_id)
     finally:
         await cm.__aexit__(None, None, None)
     assert (await _run(database, user, run_id)).status == "completed"
@@ -299,8 +312,8 @@ async def test_resume_from_design_and_privacy(database: Database, make_runner, u
     await cm.__aexit__(None, None, None)
 
     llm = FakeLLM([valid_plan()])
-    again = await start_run(database, user, project_id, OPTS)  # auto → analysis (a successful run exists)
-    assert again.config["start_from"] == "analysis" and again.config["execution_id"]
+    again = await start_run(database, user, project_id, OPTS)  # auto → report (an analysis exists)
+    assert again.config["start_from"] == "report" and again.config["analysis_id"]
     await cancel_run(database, user, again.id)
     redo = await start_run(database, user, project_id, OPTS, "design")
     assert redo.config["start_from"] == "design" and redo.config["selected_gap_id"]

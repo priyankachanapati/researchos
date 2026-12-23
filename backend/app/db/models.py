@@ -642,3 +642,23 @@ class ResultAnalysis(Base):
     rules_passed: Mapped[bool] = mapped_column()
     model: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Report(Base):
+    __tablename__ = "reports"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=FetchedValue())
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    owner_id: Mapped[str] = mapped_column(Text)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    analysis_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default="pending_approval")
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    references_list: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    context: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
+    rules_passed: Mapped[bool] = mapped_column()
+    revision_feedback: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())

@@ -82,7 +82,7 @@ async def test_literature_and_synthesis_end_to_end(database: Database, make_runn
 
     async with database.user_transaction(user) as s:
         run = await s.get(WorkflowRun, run_id)
-        assert run is not None and run.status == "completed" and run.completed_through == "results"
+        assert run is not None and run.status == "completed" and run.completed_through == "report"
         rows = (
             await s.execute(
                 select(ProjectPaper, Paper)
@@ -180,7 +180,7 @@ async def test_continue_from_approved_plan_and_guard(database: Database, make_ru
     first = await _approved_run(database, make_runner, user, project_id, FakeLLM([valid_plan()]))
     llm = FakeLLM([valid_plan()])
     auto = await start_run(database, user, project_id, OPTS)  # auto → furthest stage: analysis
-    assert auto.config["start_from"] == "analysis" and auto.config["execution_id"]
+    assert auto.config["start_from"] == "report" and auto.config["analysis_id"]
     from app.orchestration.service import cancel_run
 
     await cancel_run(database, user, auto.id)

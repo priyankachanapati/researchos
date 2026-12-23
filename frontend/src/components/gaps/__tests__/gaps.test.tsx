@@ -170,14 +170,31 @@ describe("next step after a selected gap and an approved design", () => {
     ]);
   });
 
-  it("offers re-analysis once results are analysed and links to the Results tab", async () => {
+  it("continues to the report once results are analysed and links to the Results tab", async () => {
     plans = [makePlan({ status: "approved", run_id: "run-1" })];
     experiments = [{ id: "e1", status: "approved", run_id: "run-1" }];
     const user = userEvent.setup();
     render(<RunControl project={project} runs={[run({ current_stage: "results", completed_through: "results" })]} loading={false} />);
     expect(screen.getByRole("link", { name: "See the results" })).toHaveAttribute("href", `/projects/${project.id}/results`);
-    await user.click(screen.getByRole("button", { name: /Re-analyse results/ }));
-    expect(startMutate.mock.calls[0][0]).toBe("analysis");
+    await user.click(screen.getByRole("button", { name: /Continue: report/ }));
+    expect(startMutate.mock.calls[0][0]).toBe("report");
+    await user.click(screen.getByRole("button", { name: /Redo an earlier stage/ }));
+    const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
+    expect(items.slice(0, 2)).toEqual(["Re-analyse results", "Re-run code & experiment"]);
+  });
+
+  it("after an approved report offers a new report and links to it", async () => {
+    plans = [makePlan({ status: "approved", run_id: "run-1" })];
+    experiments = [{ id: "e1", status: "approved", run_id: "run-1" }];
+    render(<RunControl project={project} runs={[run({ current_stage: "report", completed_through: "report" })]} loading={false} />);
+    expect(screen.getByRole("link", { name: "Read the report" })).toHaveAttribute("href", `/projects/${project.id}/report`);
+    expect(screen.getByRole("button", { name: /Write a new report/ })).toBeInTheDocument();
+  });
+
+  it("points at the report tab while the report waits for the final review", () => {
+    plans = [makePlan({ status: "approved", run_id: "run-1" })];
+    render(<RunControl project={project} runs={[run({ status: "waiting_approval", current_stage: "report", completed_through: "results" })]} loading={false} />);
+    expect(screen.getByRole("link", { name: /ready for your final review/ })).toHaveAttribute("href", `/projects/${project.id}/report`);
   });
 
   it("continues with code when the design is approved but nothing has run", async () => {

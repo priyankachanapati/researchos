@@ -18,6 +18,7 @@ from app.agents.coding import CodeDraft
 from app.agents.design import ExperimentDesign
 from app.agents.gaps import AddressingJudgement, GapSetDraft
 from app.agents.literature import PaperAnalysisDraft
+from app.agents.report import ReportDraft
 from app.agents.synthesis import SynthesisDraft
 from app.core.auth import AuthenticatedUser
 from app.db import repositories as repo
@@ -115,6 +116,7 @@ class FakeLLM:
         code_script: list[str] | None = None,
         design: dict[str, Any] | None = None,
         results_script: list[dict[str, Any] | None] | None = None,
+        report_script: list[dict[str, Any] | None] | None = None,
     ) -> None:
         self.script = script
         self.prompts: list[str] = []  # planning prompts only
@@ -127,6 +129,9 @@ class FakeLLM:
         self.code_prompts: list[str] = []
         self.results_script = results_script or []
         self.results_calls = 0
+        self.report_script = report_script or []
+        self.report_calls = 0
+        self.report_prompts: list[str] = []
 
     async def parse(
         self, *, schema: Any, system: str, user: str, agent: str, purpose: str, meter: Meter
@@ -150,6 +155,15 @@ class FakeLLM:
                 else None
             )
             item = scripted if scripted is not None else fake_results_analysis(user)
+        elif schema is ReportDraft:
+            self.report_calls += 1
+            self.report_prompts.append(user)
+            scripted_report = (
+                self.report_script[self.report_calls - 1]
+                if self.report_calls <= len(self.report_script)
+                else None
+            )
+            item = scripted_report if scripted_report is not None else fake_report(user)
         elif schema is CodeDraft:
             self.code_calls += 1
             self.code_prompts.append(user)
@@ -348,6 +362,31 @@ def fake_results_analysis(prompt: str) -> dict[str, Any]:
         "unexpected_outcomes": [],
         "limitations": ["The number of evaluated units is small."],
         "conclusions": ["The results are reported as measured."],
+    }
+
+
+def fake_report(prompt: str) -> dict[str, Any]:
+    """A faithful report built from the prompt's context: real paper keys, real statistics."""
+    papers = json.loads(re.search(r"<papers[^>]*>\n(.*?)\n</papers>", prompt, re.S).group(1))  # type: ignore[union-attr]
+    gap = json.loads(re.search(r"<selected_gap>\n(.*?)\n</selected_gap>", prompt, re.S).group(1))  # type: ignore[union-attr]
+    stats = json.loads(re.search(r"<statistics>\n(.*?)\n</statistics>", prompt, re.S).group(1))  # type: ignore[union-attr]
+    keys = [p["key"] for p in papers]
+    gap_keys = sorted({e["paper"] for e in (gap or {}).get("evidence", [])}) or keys[:1]
+    c = stats["comparisons"][0]
+    filler = (
+        "The study follows the approved plan and reports only what the stored research record supports, "
+        "with each statement traceable to the reviewed literature or to the computed statistics of the run."
+    )
+    return {
+        "title": "Fusion versus dense retrieval: a controlled comparison",
+        "abstract": f"This report compares {c['treatment']} with {c['control']}. {filler} {filler} {filler}",
+        "introduction": f"The research question asks whether fusion improves retrieval. {filler} {filler}",
+        "related_work": f"Prior studies report gains from hybrid retrieval [{', '.join(keys[:2])}]. {filler} {filler}",
+        "research_gap": f"The selected gap is supported by the reviewed evidence [{', '.join(gap_keys)}]. {filler} {filler}",
+        "methodology": f"Both conditions were evaluated with the same data and seeds. {filler} {filler}",
+        "results": f"The treatment mean was {c['treatment_mean']:.3f} against {c['control_mean']:.3f} (Table 1). {filler} {filler}",
+        "discussion": f"The difference should be read with the limitations of the analysis in mind. {filler} {filler}",
+        "conclusion": f"The evidence supports only the conclusions stated in the analysis. {filler} {filler}",
     }
 
 
@@ -743,9 +782,29 @@ async def approve_gate(
     return approval.target_id
 
 
-async def finish_experiment(db: Database, user: AuthenticatedUser, runner: Any, run_id: uuid.UUID) -> None:
-    """From a pending design gate: approve the design, then the code, and run it."""
+async def finish_experiment(
+    db: Database, user: AuthenticatedUser, runner: Any, run_id: uuid.UUID, *, approve_report: bool = True
+) -> None:
+    """From a pending design gate: approve the design, then the code, run it, analyse the results,
+    write the report and (by default) approve it at the final review."""
     await approve_gate(db, user, run_id, "design")
     await drain(runner, run_id)
     await approve_gate(db, user, run_id, "code")
     await drain(runner, run_id)
+    if approve_report and await has_pending(db, user, run_id, "report"):  # a failed run has no report
+        await approve_gate(db, user, run_id, "report")
+        await drain(runner, run_id)
+
+
+async def has_pending(db: Database, user: AuthenticatedUser, run_id: uuid.UUID, gate: str) -> bool:
+    from sqlalchemy import select
+
+    from app.db.models import Approval, ApprovalStatus
+
+    async with db.user_transaction(user) as s:
+        found = await s.scalar(
+            select(Approval.id).where(
+                Approval.run_id == run_id, Approval.gate == gate, Approval.status == ApprovalStatus.pending
+            )
+        )
+    return found is not None

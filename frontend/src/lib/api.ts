@@ -166,6 +166,27 @@ export async function apiFetch<T>(
   return body as T;
 }
 
+/** Authenticated binary download (report exports); errors surface like apiFetch's. */
+export async function apiDownload(
+  path: string,
+  getToken: TokenGetter,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Blob> {
+  const token = await getToken();
+  if (!token) throw new ApiError(401, "You are signed out. Please sign in again.");
+  let response: Response;
+  try {
+    response = await fetchImpl(`${apiBaseUrl()}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+  } catch {
+    throw new ApiError(0, "Cannot reach the ResearchOS API. Is the backend running?");
+  }
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null);
+    throw new ApiError(response.status, detailMessage(body, `Download failed (${response.status})`));
+  }
+  return response.blob();
+}
+
 export function projectListQuery({ statuses = [], q, limit, offset }: ProjectListParams): string {
   const params = new URLSearchParams();
   for (const s of statuses) params.append("status", s);
@@ -494,7 +515,7 @@ export function isActiveRun(run: Pick<Run, "status"> | null | undefined): boolea
 
 // ----------------------------------------------------------------------------- literature (Phase 4)
 
-export type StartFrom = "auto" | "planning" | "literature" | "gaps" | "design" | "coding" | "analysis";
+export type StartFrom = "auto" | "planning" | "literature" | "gaps" | "design" | "coding" | "analysis" | "report";
 
 export interface PaperMeta {
   id: string;
@@ -930,4 +951,71 @@ export interface AnalysisDetail {
 export const resultsApi = {
   list: (t: TokenGetter, projectId: string) => apiFetch<AnalysisSummary[]>(`/v1/projects/${enc(projectId)}/analyses`, t),
   detail: (t: TokenGetter, id: string) => apiFetch<AnalysisDetail>(`/v1/analyses/${enc(id)}`, t),
+};
+
+// ---------------------------------------------------------------- reports (Phase 8)
+
+export type ReportSectionName =
+  | "abstract"
+  | "introduction"
+  | "related_work"
+  | "research_gap"
+  | "methodology"
+  | "results"
+  | "discussion"
+  | "conclusion";
+
+export interface ReportReference {
+  number: number;
+  key: string;
+  paper_id: string | null;
+  text: string;
+  doi: string | null;
+  url: string | null;
+}
+
+export interface ReportSummary {
+  id: string;
+  version: number;
+  status: "pending_approval" | "approved" | "superseded" | "rejected";
+  analysis_id: string | null;
+  rules_passed: boolean;
+  model: string | null;
+  created_at: string;
+}
+
+export interface Report extends ReportSummary {
+  project_id: string;
+  run_id: string | null;
+  content: Record<ReportSectionName | "title", string> & { repairs: string[][] };
+  references_list: ReportReference[];
+  revision_feedback: string | null;
+}
+
+export interface ReportProvenance {
+  question: string | null;
+  papers: number;
+  databases: string[];
+  design_version: number | null;
+  design_title: string | null;
+  code_version: number | null;
+  execution: { provider: string; duration_ms: number | null; timeout_s: number } | null;
+  analysis_version: number | null;
+  run_seed: number | null;
+}
+
+export interface ReportDetail {
+  report: Report;
+  numbered: Record<ReportSectionName, string>;
+  evaluations: RuleEvaluation[];
+  approval: Approval | null;
+  provenance: ReportProvenance;
+  statistics: ResultStatistics;
+}
+
+export const reportsApi = {
+  list: (t: TokenGetter, projectId: string) => apiFetch<ReportSummary[]>(`/v1/projects/${enc(projectId)}/reports`, t),
+  detail: (t: TokenGetter, id: string) => apiFetch<ReportDetail>(`/v1/reports/${enc(id)}`, t),
+  export: (t: TokenGetter, id: string, format: "pdf" | "docx") =>
+    apiDownload(`/v1/reports/${enc(id)}/export?format=${format}`, t),
 };

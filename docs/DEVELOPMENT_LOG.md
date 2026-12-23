@@ -379,3 +379,31 @@ therefore did not list as a limitation; precision now counts gold chunks per the
 (v2 counted distinct documents), so v2 and v4 precision values are not comparable.
 
 **UI:** the statistics card no longer doubles the full stop after the design's test text.
+
+## 2026-12-23 — Phase 8 (Report)
+
+**Built:** Report Generation agent, deterministic report context, references from metadata, REP-001…007,
+`reports` (migration `…0800_reports`), PDF (WeasyPrint) and DOCX (python-docx) export with matplotlib
+figures (all three approved in the proposal), the ◆ final review, `start_from: "report"`, reports API and
+the Report tab. Exports are rendered on request instead of stored in a bucket (documented in security).
+On macOS, WeasyPrint needs Homebrew's pango; `uv run` drops `DYLD_*` variables, so the app sets the
+library path itself before importing WeasyPrint (`WEASYPRINT_LIB_DIR`).
+
+**Live run (verification project, analysis v4):** v1 failed REP-002 once (an untraceable "59" in the
+abstract); the repair request was too large for Groq's free tier (HTTP 413) and Gemini answered; v1
+passed all REP rules with 8 references. PDF (5 pages) and DOCX exported in 1.7 s and 0.2 s.
+
+**Reading the report found what the rules missed (all fixed, with tests):**
+- Internal evidence labels ("E21–E24", "E14") from the stored gap text (written before the Phase 5 fix)
+  were copied into the report. The context now strips them and REP-001 rejects them.
+- The abstract gave the unadjusted p-value labelled "Holm-adjusted". A value labelled adjusted must now
+  match an adjusted p-value. This exposed a real bug: scientific-notation numbers were matched with an
+  absolute tolerance of 1e-15, so any two tiny p-values matched; they are now matched at the precision
+  written.
+- One attribution ([P8]: "benefits for queries with mixed lexical and semantic cues") went beyond that
+  paper's evidence, because the agent saw only titles for papers outside the claims. Each paper now comes
+  with up to four verified finding/limitation quotes, and the prompt forbids attributing from a title.
+- The export footer said the text "was reviewed at a human approval gate" even for an unreviewed draft;
+  it now states the actual review status.
+
+Report v1 stays at the final review: it predates these fixes.

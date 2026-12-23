@@ -142,3 +142,12 @@ SELECT-only grants with owner policies; audit triggers on `experiments` and `exp
 
 SELECT-only grant with an owner policy; audit trigger. Rule results (RES-001…007) live in
 `rule_evaluations` with `target_type = result_analysis`.
+
+## Implemented (migration `20261223000800_reports`)
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `reports` | Versioned report drafts for the ◆ final review | Unique `(project_id, version)`; status pending_approval / approved / superseded / rejected; `content` (title + sections citing papers by key, repairs); `references_list` (rendered from paper metadata, citation order); `context` (the deterministic facts it was written from: papers, claims, gap, design, code, execution, analysis, seed); `rules_passed`; `revision_feedback`; `analysis_id` |
+
+SELECT-only grant with an owner policy; audit and updated_at triggers. PDF/DOCX are rendered on request,
+not stored.

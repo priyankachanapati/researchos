@@ -182,16 +182,46 @@ async def test_full_flow_over_http(
         assert (await api.get(f"/v1/analyses/{analyses[0]['id']}", headers=other)).status_code == 404
         assert (await api.get(f"/v1/projects/{pid}/analyses", headers=other)).status_code == 404
 
+        # Report: draft awaiting the final review, numbered citations, references from metadata
+        reports = (await api.get(f"/v1/projects/{pid}/reports", headers=h)).json()
+        assert [r["status"] for r in reports] == ["pending_approval"] and reports[0]["rules_passed"]
+        rep = (await api.get(f"/v1/reports/{reports[0]['id']}", headers=h)).json()
+        refs = rep["report"]["references_list"]
+        assert refs and [r["number"] for r in refs] == list(range(1, len(refs) + 1))
+        assert "[1" in rep["numbered"]["related_work"] and "[P" not in rep["numbered"]["related_work"]
+        assert {e["rule_id"] for e in rep["evaluations"]} == {f"REP-00{i}" for i in range(1, 8)}
+        assert rep["provenance"]["code_version"] == 1 and rep["statistics"]["comparisons"]
+        pdf = await api.get(f"/v1/reports/{reports[0]['id']}/export", params={"format": "pdf"}, headers=h)
+        assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+        assert pdf.headers["content-type"] == "application/pdf"
+        docx = await api.get(f"/v1/reports/{reports[0]['id']}/export", params={"format": "docx"}, headers=h)
+        assert docx.status_code == 200 and docx.content.startswith(b"PK")
+        for path in (
+            f"/v1/reports/{reports[0]['id']}",
+            f"/v1/reports/{reports[0]['id']}/export",
+            f"/v1/projects/{pid}/reports",
+        ):
+            assert (await api.get(path, headers=other)).status_code == 404, path
+        pending = (await api.get("/v1/approvals", headers=h)).json()
+        assert [a["gate"] for a in pending] == ["report"]
+        ok = await api.post(
+            f"/v1/approvals/{pending[0]['id']}/decision", json={"decision": "approve"}, headers=h
+        )
+        assert ok.status_code == 200
+        await drain(runner, uuid.UUID(run["id"]))
+        final_rep = (await api.get(f"/v1/reports/{reports[0]['id']}", headers=h)).json()
+        assert final_rep["report"]["status"] == "approved"
+
     detail = (await api.get(f"/v1/runs/{run['id']}", headers=h)).json()
     assert detail["run"]["status"] == "completed" and detail["stages"][0]["status"] == "succeeded"
-    assert detail["run"]["completed_through"] == "results"
+    assert detail["run"]["completed_through"] == "report"
     assert (await api.get("/v1/approvals", headers=h)).json() == []
     decided = (await api.get("/v1/approvals", params={"status": "decided"}, headers=h)).json()
-    assert sorted(a["gate"] for a in decided) == ["code", "design", "gap", "plan"]
+    assert sorted(a["gate"] for a in decided) == ["code", "design", "gap", "plan", "report"]
     final = (await api.get(f"/v1/gap-sets/{sets[0]['id']}", headers=h)).json()
     assert final["gap_set"]["status"] == "selected" and final["gap_set"]["selected_gap_id"] == chosen
     project = (await api.get(f"/v1/projects/{pid}", headers=h)).json()
-    assert project["status"] == "paused" and project["current_stage"] == "results"
+    assert project["status"] == "completed" and project["current_stage"] == "report"
 
 
 async def test_approval_rule_blocks_over_http(

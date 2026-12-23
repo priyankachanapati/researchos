@@ -13,7 +13,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ✅ 2026-12-23 (live-verified) |
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ✅ 2026-12-23 (live E2B run verified) |
 | 7. Results analysis | Statistics, charts, number-matching rule | ✅ 2026-12-23 (live-verified) |
-| 8. Report | Report agent, deterministic references, PDF/DOCX export | ⏳ |
+| 8. Report | Report agent, deterministic references, PDF/DOCX export | 🟡 2026-12-23 (built, tested, live draft; final review pending) |
 | 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | ⏳ |
 | 10. Hardening & evaluation | Playwright E2E, security review, deployment, evaluation metrics | ⏳ |
 
@@ -198,4 +198,21 @@ DEVELOPMENT_LOG.md): 1 of 3 comparisons significant (latency), all RES errors pa
 **Per-question re-run:** code v4 reported per-question values; analysis v4 tests 62 questions (see
 DEVELOPMENT_LOG.md). Regenerated code now receives earlier code-gate requests for the same design.
 
-**Open:** charts are for the screen; report figures come with Phase 8.
+**Open:** none for this phase.
+
+## Phase 8 — Report (🟡 built and tested; live final review pending)
+
+**Built**
+- Migration `…0800_reports`; Report Generation agent writing from a deterministic context (papers with
+  verified evidence, claims, gap, design, code, execution, analysis); REP-001…007 with repair rounds.
+- References rendered from verified metadata (APA style, citation order); unknown keys never rendered.
+- One block model → PDF (WeasyPrint) and DOCX (python-docx): prose with numbered citations, comparison
+  and descriptive tables, matplotlib figures, references, reproducibility appendix; rendered on request.
+- ◆ Final review gate (approve completes the run and the project; revise; reject), `start_from: "report"`.
+- API: reports list, detail, export. UI: Report tab (serif reading view, linked citations, tables and
+  charts, references, final review panel, PDF/DOCX download, rule trace, provenance); run card and
+  approvals inbox know the gate.
+
+**Verification:** backend 241 tests (+3 live E2B), frontend 80; lint, types and build pass. Live with Groq
+→ Gemini on the verification project: report v1 passed REP after one repair; exports render (5-page PDF).
+Reading it found three problems the rules missed, now fixed and tested (see DEVELOPMENT_LOG.md).

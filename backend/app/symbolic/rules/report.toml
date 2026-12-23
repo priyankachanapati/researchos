@@ -1,0 +1,73 @@
+# Symbolic rules for research reports (approved architecture §3: "every citation key exists; every
+# number is traceable; all required sections are present"; references are rendered from metadata).
+
+[[rule]]
+id = "REP-001"
+version = 1
+applies_to = "report"
+severity = "error"
+title = "Citations are known paper keys"
+description = "Papers are cited only by keys from the verified paper list ([P3]); no author-year or numbered citations written by the model."
+rationale = "References are rendered from paper metadata; a citation the platform cannot resolve would be fabricated."
+check = "report_citations_exist"
+
+[[rule]]
+id = "REP-002"
+version = 1
+applies_to = "report"
+severity = "error"
+title = "Every number is traceable"
+description = "Each number in the report matches a value in the statistics, the design, the papers or the run's provenance."
+rationale = "A report number that cannot be traced to the research record is fabricated."
+check = "report_numbers_traceable"
+
+[[rule]]
+id = "REP-003"
+version = 1
+applies_to = "report"
+severity = "error"
+title = "All sections are present"
+description = "Title, abstract (at most 300 words) and every section are written, each with at least a short paragraph."
+rationale = "A research report without its required sections is incomplete."
+check = "report_sections_complete"
+params = { min_words = 40, max_abstract_words = 300 }
+
+[[rule]]
+id = "REP-004"
+version = 1
+applies_to = "report"
+severity = "error"
+title = "Significance as analysed"
+description = "Statistical significance is claimed only for results the analysis found significant, naming which."
+rationale = "The report must not overstate what the analysis established."
+check = "report_significance_consistent"
+
+[[rule]]
+id = "REP-005"
+version = 1
+applies_to = "report"
+severity = "error"
+title = "No novelty claims"
+description = "No 'novel', 'first', 'unprecedented' or 'never studied' wording; a search-bounded 'no prior work found' statement is allowed."
+rationale = "Novelty cannot be established from a bounded literature search."
+check = "report_no_novelty"
+
+[[rule]]
+id = "REP-006"
+version = 1
+applies_to = "report"
+severity = "warning"
+title = "Related work and gap are grounded"
+description = "Related work cites at least two different papers, and the gap section cites the gap's evidence."
+rationale = "Literature claims without citations cannot be checked."
+check = "report_sections_cite"
+
+[[rule]]
+id = "REP-007"
+version = 1
+applies_to = "report"
+severity = "warning"
+title = "Reports a checked analysis"
+description = "The results analysis passed its own rules (RES-001…006)."
+rationale = "A report inherits any problem left in the analysis it summarises."
+check = "report_analysis_checked"

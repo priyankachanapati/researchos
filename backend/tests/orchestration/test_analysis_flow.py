@@ -97,7 +97,7 @@ async def test_run_is_analysed_with_repair(database: Database, make_runner) -> N
         evals = (
             await s.scalars(select(RuleEvaluationRow).where(RuleEvaluationRow.target_id == rows[0].id))
         ).all()
-    assert run is not None and run.status == "completed" and run.completed_through == "results"
+    assert run is not None and run.status == "completed" and run.completed_through == "report"
     assert len(rows) == 1 and rows[0].rules_passed
     comp = rows[0].statistics["comparisons"][0]
     assert comp["unit"] == "item" and comp["n"] == ITEMS and comp["test"] == "McNemar exact test"
@@ -130,11 +130,11 @@ async def test_reanalysis_and_failed_runs(database: Database, make_runner) -> No
     await cm.__aexit__(None, None, None)
 
     again = await start_run(database, user, project_id, OPTS, "analysis")
-    assert again.config["start_from"] == "analysis" and again.config["stages"] == ["results"]
+    assert again.config["start_from"] == "analysis" and again.config["stages"] == ["results", "report"]
     llm2 = FakeLLM([valid_plan()])
     async with make_runner(llm2, None, fake_experiments()) as runner:
         await drain(runner, again.id)
-    assert llm2.calls == ["ResultsAnalysisDraft"]  # nothing else is redone
+    assert llm2.calls == ["ResultsAnalysisDraft", "ReportDraft"]  # nothing earlier is redone
     async with database.user_transaction(user) as s:
         versions = (
             await s.scalars(

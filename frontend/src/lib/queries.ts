@@ -12,6 +12,7 @@ import {
   api,
   kbApi,
   experimentsApi,
+  reportsApi,
   resultsApi,
   gapsApi,
   literatureApi,
@@ -299,6 +300,7 @@ function useInvalidateWorkflow() {
     void qc.invalidateQueries({ queryKey: ["gap-set"] });
     void qc.invalidateQueries({ queryKey: ["experiment"] });
     void qc.invalidateQueries({ queryKey: ["experiment-code"] });
+    void qc.invalidateQueries({ queryKey: ["report"] });
     void qc.invalidateQueries({ queryKey: queryKeys.summary });
     void qc.invalidateQueries({ queryKey: queryKeys.activity });
     void qc.invalidateQueries({ queryKey: ["projects"] });
@@ -452,6 +454,31 @@ export function useAnalysisDetail(id: string | null) {
     queryFn: () => resultsApi.detail(getToken, id as string),
     enabled: ready && Boolean(id),
   });
+}
+
+export function useReports(projectId: string, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "reports"],
+    queryFn: () => reportsApi.list(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function useReportDetail(id: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["report", id],
+    queryFn: () => reportsApi.detail(getToken, id as string),
+    enabled: ready && Boolean(id),
+  });
+}
+
+/** Download a report export (PDF or DOCX) with the session token. */
+export function useReportExport() {
+  const { getToken } = useToken();
+  return (id: string, format: "pdf" | "docx") => reportsApi.export(getToken, id, format);
 }
 
 export function useCodeDetail(id: string | null) {

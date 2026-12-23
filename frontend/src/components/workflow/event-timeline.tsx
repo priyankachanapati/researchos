@@ -58,6 +58,7 @@ const EVENT_META: Record<string, { icon: LucideIcon; tone?: string }> = {
   "code.auto_approved": { icon: Code2 },
   "execution.finished": { icon: Terminal, tone: "text-primary" },
   "analysis.created": { icon: ChartNoAxesColumn, tone: "text-primary" },
+  "report.created": { icon: FileText, tone: "text-primary" },
   "run.cancelled": { icon: CircleSlash },
   "run.closed": { icon: CircleSlash },
 };

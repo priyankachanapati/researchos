@@ -2,7 +2,7 @@
 
     START ─▶ plan → review ◆ → approve_plan → literature → synthesis → gaps → gap_review ◆
              → select_gap → design → design_review ◆ → coding → code_review ◆ → execute
-             → analyse → END
+             → analyse → report → report_review ◆ → END
     ◆ gates: approve → next stage · request changes → redo that stage with feedback ·
              reject → close → END.
     A run may also start at literature, gaps, design, coding or analysis when the earlier
@@ -35,6 +35,7 @@ from app.db.models import (
     ExperimentCode,
     GapSet,
     ProjectStatus,
+    Report,
     ResearchGap,
     ResearchPlan,
     ResearchStage,
@@ -55,6 +56,7 @@ from app.orchestration.experiment_stage import (
 )
 from app.orchestration.gaps_stage import run_gaps
 from app.orchestration.literature_stage import LiteratureToolkit, run_literature, run_synthesis
+from app.orchestration.report_stage import run_report
 from app.orchestration.store import RunRef
 from app.symbolic.engine import Evaluation, RuleEngine
 
@@ -72,6 +74,8 @@ DESIGN_AGENT = "design-agent"
 CODING_AGENT = "coding-agent"
 RESULTS_STAGE = ResearchStage.results
 ANALYSIS_AGENT = "analysis-agent"
+REPORT_STAGE = ResearchStage.report
+REPORT_AGENT = "report-agent"
 
 
 class WorkflowState(TypedDict, total=False):
@@ -93,6 +97,9 @@ class WorkflowState(TypedDict, total=False):
     code_id: str | None
     code_feedback: str | None
     execution_id: str | None
+    analysis_id: str | None
+    report_id: str | None
+    report_feedback: str | None
 
 
 @dataclass
@@ -1072,32 +1079,154 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
                     "failing_rules": failing,
                 },
             )
-            await store.set_run(
-                s,
-                ref.run_id,
-                status=RunStatus.completed,
-                completed_through=RESULTS_STAGE,
-                finished_at=store.now(),
+            await store.set_run(s, ref.run_id, completed_through=RESULTS_STAGE)
+        return {"analysis_id": str(analysis.id)}
+
+    async def report_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        if deps.llm is None:
+            raise LLMNotConfiguredError(
+                "No model credentials are configured (GROQ_API_KEY or GEMINI_API_KEY)."
             )
-            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, RESULTS_STAGE)
+        feedback = state.get("report_feedback")
+        stage_id = await _begin(
+            ref,
+            REPORT_STAGE,
+            REPORT_AGENT,
+            "Revising the report with your feedback" if feedback else "Writing the research report",
+        )
+
+        async def on_repair(attempt: int, violations: list[Evaluation]) -> None:
+            async with db.system_transaction(actor_type="agent", actor_id=REPORT_AGENT) as s:
+                await store.emit(
+                    s,
+                    ref,
+                    agent=REPORT_AGENT,
+                    type="rules.repair",
+                    stage=REPORT_STAGE,
+                    message=f"Symbolic checks failed ({', '.join(v.rule.id for v in violations)}); "
+                    "repairing the report",
+                    payload={"attempt": attempt, "violations": [v.to_dict() for v in violations]},
+                )
+
+        previous = state.get("report_id")
+        try:
+            report = await run_report(
+                db=db,
+                llm=deps.llm,
+                rules=deps.rules,
+                ref=ref,
+                stage_id=stage_id,
+                analysis_id=uuid.UUID(str(state["analysis_id"])),
+                feedback=feedback,
+                previous_id=uuid.UUID(previous) if previous and feedback else None,
+                on_repair=on_repair,
+            )
+        except Exception as exc:
+            await _fail(ref, stage_id, REPORT_STAGE, REPORT_AGENT, exc)
+            raise
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            await store.finish_stage(
+                s, stage_id, StageStatus.waiting_approval, output_type="report", output_id=report.id
+            )
+            failing = await store.failing_rules(s, report.id)
             await store.emit(
                 s,
                 ref,
-                agent=ENGINE,
-                type="run.completed",
-                stage=RESULTS_STAGE,
-                message="Results analysed. The report arrives in the next phase.",
-                payload={"analysis_id": str(analysis.id)},
+                agent=REPORT_AGENT,
+                type="report.created",
+                stage=REPORT_STAGE,
+                message=f"Report v{report.version}: {len(report.references_list)} reference(s)"
+                + (" · all checks passed" if not failing else f" · {', '.join(failing)} failing"),
+                payload={"report_id": str(report.id), "version": report.version, "failing_rules": failing},
             )
-        return {}
+        return {"report_id": str(report.id), "report_feedback": None, "decision": None}
+
+    async def report_review_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        report_id = uuid.UUID(str(state["report_id"]))
+        async with db.system_transaction() as s:
+            report = await s.get(Report, report_id)
+            assert report is not None
+            failing = await store.failing_rules(s, report_id)
+        decision = await _gate(
+            ref,
+            gate=ApprovalGate.report,
+            stage=REPORT_STAGE,
+            target_type="report",
+            target_id=report_id,
+            version=report.version,
+            summary={
+                "title": report.content.get("title"),
+                "references": len(report.references_list),
+                "failing_rules": failing,
+            },
+            waiting=f"Waiting for your final review of report v{report.version}",
+        )
+        await _decided(
+            ref,
+            REPORT_STAGE,
+            report_id,
+            Report,
+            decision,
+            {
+                "approve": "You approved the final report",
+                "reject": "You rejected the report",
+                "request_revision": "You asked for a revised report",
+            },
+        )
+        kind = decision["decision"]
+        if kind == "approve":
+            async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+                await s.execute(
+                    update(Report)
+                    .where(
+                        Report.project_id == ref.project_id,
+                        Report.status == "approved",
+                        Report.id != report_id,
+                    )
+                    .values(status="superseded")
+                )
+                await store.set_run(
+                    s,
+                    ref.run_id,
+                    status=RunStatus.completed,
+                    completed_through=REPORT_STAGE,
+                    finished_at=store.now(),
+                )
+                await store.set_project_workflow(s, ref.project_id, ProjectStatus.completed, REPORT_STAGE)
+                await store.emit(
+                    s,
+                    ref,
+                    agent=ENGINE,
+                    type="run.completed",
+                    stage=REPORT_STAGE,
+                    message=f"Report v{report.version} approved. The research run is complete.",
+                    payload={"report_id": str(report_id)},
+                )
+        return {
+            "decision": decision,
+            "report_feedback": decision.get("feedback") if kind == "request_revision" else None,
+            "close_reason": "report" if kind == "reject" else None,
+        }
 
     async def close_node(state: WorkflowState) -> dict[str, Any]:
         ref = _ref(state)
         reason = state.get("close_reason") or "plan"
-        label = {"plan": "Plan", "gaps": "Gaps", "design": "Experiment design", "code": "Experiment code"}[
-            reason
-        ]
-        stage = {"plan": STAGE, "gaps": GAP_STAGE, "design": DESIGN_STAGE, "code": CODING_STAGE}[reason]
+        label = {
+            "plan": "Plan",
+            "gaps": "Gaps",
+            "design": "Experiment design",
+            "code": "Experiment code",
+            "report": "Report",
+        }[reason]
+        stage = {
+            "plan": STAGE,
+            "gaps": GAP_STAGE,
+            "design": DESIGN_STAGE,
+            "code": CODING_STAGE,
+            "report": REPORT_STAGE,
+        }[reason]
         async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
             run = await store.load_run(s, ref.run_id)
             await store.set_run(
@@ -1130,10 +1259,12 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
 
     def route_start(
         state: WorkflowState,
-    ) -> Literal["plan", "literature", "gaps", "design", "coding", "analyse"]:
+    ) -> Literal["plan", "literature", "gaps", "design", "coding", "analyse", "report"]:
         start = state.get("start_from")
         if start == "analysis":
             return "analyse"
+        if start == "report":
+            return "report"
         return start if start in ("literature", "gaps", "design", "coding") else "plan"  # type: ignore[return-value]
 
     def route_design(state: WorkflowState) -> Literal["coding", "design", "close"]:
@@ -1143,6 +1274,10 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     def route_code(state: WorkflowState) -> Literal["execute", "coding", "close"]:
         kind = (state.get("decision") or {}).get("decision")
         return {"approve": "execute", "request_revision": "coding", "reject": "close"}[str(kind)]  # type: ignore[return-value]
+
+    def route_report(state: WorkflowState) -> Literal["report", "close", "__end__"]:
+        kind = (state.get("decision") or {}).get("decision")
+        return {"approve": END, "request_revision": "report", "reject": "close"}[str(kind)]  # type: ignore[return-value]
 
     def route_gaps(state: WorkflowState) -> Literal["select_gap", "gaps", "close"]:
         kind = (state.get("decision") or {}).get("decision")
@@ -1163,6 +1298,8 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     g.add_node("code_review", code_review_node)
     g.add_node("execute", execute_node)
     g.add_node("analyse", analyse_node)
+    g.add_node("report", report_node)
+    g.add_node("report_review", report_review_node)
     g.add_node("close", close_node)
     g.add_conditional_edges(
         START,
@@ -1174,6 +1311,7 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
             "design": "design",
             "coding": "coding",
             "analyse": "analyse",
+            "report": "report",
         },
     )
     g.add_edge("plan", "review")
@@ -1197,6 +1335,8 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
         "code_review", route_code, {"execute": "execute", "coding": "coding", "close": "close"}
     )
     g.add_edge("execute", "analyse")
-    g.add_edge("analyse", END)
+    g.add_edge("analyse", "report")
+    g.add_edge("report", "report_review")
+    g.add_conditional_edges("report_review", route_report, {"report": "report", "close": "close", END: END})
     g.add_edge("close", END)
     return g

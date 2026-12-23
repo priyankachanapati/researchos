@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 7): 231 backend (+3 live E2B, skipped without a key) + 76 frontend tests, all passing
+## Current suites (through Phase 8): 241 backend (+3 live E2B, skipped without a key) + 80 frontend tests, all passing
 
 | Suite | What it proves |
 |---|---|
@@ -49,6 +49,8 @@ issues.
 | `orchestration/test_experiment_flow.py` | Design → code (static repair, smoke) → code gate → full run; failing code blocked by CODEGATE-001 then revised, and code regenerated from the design still receives that request; design breaking DES-002 blocked by APPROVAL-001; full-run failure fails the run and keeps the record; missing sandbox fails clearly; unreachable sandbox retried then failed; code gate switched off; resume from design without redoing earlier stages; RLS hides experiments from other users. |
 | `test_analysis_units.py` | Statistics against scipy (paired t-test over items, exact McNemar on binary items, seed fallback with warnings, Holm adjustment, identical / constant / single-unit inputs, alpha parsing, per-item design mismatch incl. Unicode hyphens); per_item contract; number matching (rounding, percentages, "p <" thresholds, "1" for 0.97 rejected, CI level); **a fabricated number is rejected (RES-001)**; verdicts vs tests (RES-002); significance claims incl. negations (RES-003); failed run (RES-004); warnings; the agent repairs a fabricated draft. |
 | `orchestration/test_analysis_flow.py` | Real Postgres + graph: full run → analysis with per-item McNemar; a fabricated, over-claiming first draft is repaired (RES-001/002/003); all RES rules stored; re-analysis from `start_from: "analysis"` redoes nothing else; one-seed results give no test; a failed full run is never analysed and blocks `analysis` (409); RLS hides analyses. |
+| `test_report_units.py` | References from metadata (citation order, numbering, unknown keys never rendered, APA authors incl. > 20, DOI / arXiv / URL); a faithful report passes REP-001…007; invented keys, author-year, numbered and internal (E14) citations blocked; untraceable numbers blocked while record numbers pass; short sections, unsupported significance, novelty (search-bounded wording allowed), warnings; an unadjusted p-value labelled "adjusted" rejected; scientific notation matched at its written precision; export escapes markup, numbers citations, is deterministic, renders a real PDF and a DOCX with figures and references; the footer states the review status; the agent repairs an invented citation and number. |
+| `orchestration/test_report_flow.py` | Real Postgres + graph: an invented report fails REP-001/002/005 after its repairs, is never given references for unknown keys and cannot be approved (APPROVAL-001); revision with feedback builds on it; v2 approved completes the run and the project; `start_from: "report"` redoes nothing else; rejecting a later report closes the run and keeps the approved one. |
 | `sandbox/test_e2b_live.py` | **Live E2B** (needs `E2B_API_KEY`): outbound network blocked, no secrets in env, timeout enforced, data files and scientific stack available. |
 | `test_schema_alignment.py` | ORM models match migrations; every public table has RLS enabled. |
 | `frontend/src/lib/__tests__/validation-format.test.ts` | zod limits equal the API's, trimming, relative time, audit descriptions derived only from diffs, list query strings. |
@@ -60,6 +62,7 @@ issues.
 | `frontend/src/components/gaps/__tests__/gaps.test.tsx` | Gap card (assigned vs proposed type, reason, author-stated evidence, counter-evidence, warnings, logged search), selection panel (choose before approving, chosen id sent, feedback required, decided state), run control continue/redo and gap banner. |
 | `frontend/src/components/experiments/__tests__/experiments.test.tsx` | Design view, execution card (results table, failures), code view (files, citations, attempts, smoke run), blocked code gate allowing revision. |
 | `frontend/src/components/results/__tests__/results.test.tsx` | Formatting never shows a tiny p as 0; interval chart direct labels and hover tooltip (mean, 95% CI, n); comparison table states significance only from the adjusted p-value and shows why no test ran. |
+| `frontend/src/components/reports/__tests__/reports.test.tsx` | Report prose: paragraphs, numbered citations link to references, markup shown as text; authenticated download returns the file and surfaces API errors. |
 | `frontend/src/lib/__tests__/api.test.ts` | Bearer token attached, no call without a session, FastAPI error and validation messages surfaced, network failure and 204 handled. |
 
 ## Planned (per phase)

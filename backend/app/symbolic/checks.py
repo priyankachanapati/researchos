@@ -171,7 +171,8 @@ def approval_target_compliant(target: Any, ctx: Mapping[str, Any], params: Mappi
     if ctx.get("decision") == "approve" and failing:
         return CheckResult(
             False,
-            f"Cannot approve: the plan still fails {', '.join(failing)}. Request a revision instead.",
+            f"Cannot approve: the {ctx.get('gate', 'plan')} still fails {', '.join(failing)}. "
+            "Request a revision instead.",
             {"failing_rules": failing},
         )
     return CheckResult(True, "Decision is allowed.")
@@ -760,6 +761,7 @@ def analysis_numbers_match(d: Any, ctx: Mapping[str, Any], params: Mapping[str, 
         set(ctx.get("allowed_numbers") or ()),
         ctx.get("p_values") or [],
         set(pct) if pct is not None else None,
+        adjusted_p_values=[c.get("p_adjusted") for c in (ctx.get("comparisons") or {}).values()],
     )
     if bad:
         listing = "; ".join(f"{m.text!r} in {m.field}" for m in bad[:8])
@@ -909,5 +911,164 @@ CHECKS.update(
         "analysis_covers_hypotheses": analysis_covers_hypotheses,
         "analysis_states_limitations": analysis_states_limitations,
         "statistics_enough_units": statistics_enough_units,
+    }
+)
+
+
+# ============================================================================ reports (Phase 8)
+
+_AUTHOR_YEAR = re.compile(
+    r"\b[A-Z][A-Za-z'\-]+(?: et al\.)?,? \(?(?:19|20)\d{2}[a-z]?\)"
+    r"|\(\s*[A-Z][A-Za-z'\-]+(?: et al\.)?,\s*(?:19|20)\d{2}"
+)
+_NUMBERED = re.compile(r"\[\d+(?:\s*[,–-]\s*\d+)*\]")
+_EVIDENCE_LABEL = re.compile(r"(?<![\w-])E\d{1,3}\b")
+_SEARCH_BOUNDED = re.compile(
+    r"no (?:prior|previous|existing|earlier) (?:work|research|stud(?:y|ies)|literature) (?:was |were )?found",
+    re.I,
+)
+
+
+def report_citations_exist(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.agents.report import report_texts
+    from app.reports.references import cited_keys
+
+    texts = report_texts(d)
+    known = set(ctx.get("paper_keys") or ())
+    unknown = [k for k in cited_keys(texts.values()) if k not in known]
+    other: list[str] = []
+    for name, text in texts.items():
+        for pattern in (_AUTHOR_YEAR, _NUMBERED, _EVIDENCE_LABEL):
+            m = pattern.search(text or "")
+            if m:
+                other.append(f"{name}: {m.group(0)!r}")
+    if unknown or other:
+        parts = []
+        if unknown:
+            parts.append(f"unknown paper key(s) {', '.join(unknown)}")
+        if other:
+            parts.append("citations not written as keys (" + "; ".join(other[:4]) + ")")
+        return CheckResult(False, "; ".join(parts) + ".", {"unknown": unknown, "other": other})
+    return CheckResult(True, f"{len(cited_keys(texts.values()))} paper key(s) cited, all known.")
+
+
+def report_numbers_traceable(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.agents.report import report_texts
+    from app.analysis.numbers import unmatched_numbers
+    from app.reports.references import CITATION
+
+    texts = {k: CITATION.sub("", v) for k, v in report_texts(d).items()}
+    pct = ctx.get("percent_numbers")
+    bad = unmatched_numbers(
+        texts,
+        set(ctx.get("allowed_numbers") or ()),
+        ctx.get("p_values") or [],
+        set(pct) if pct is not None else None,
+        adjusted_p_values=[c.get("p_adjusted") for c in (ctx.get("comparisons") or {}).values()],
+    )
+    if bad:
+        listing = "; ".join(f"{m.text!r} in {m.field}" for m in bad[:8])
+        return CheckResult(
+            False,
+            f"{len(bad)} number(s) cannot be traced to the research record: {listing}.",
+            {"unmatched": [{"text": m.text, "field": m.field} for m in bad]},
+        )
+    return CheckResult(True, "Every number traces to the statistics, design, papers or provenance.")
+
+
+def report_sections_complete(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.agents.report import SECTIONS
+
+    min_words = int(params.get("min_words", 40))
+    short = [label for name, label in SECTIONS if len((getattr(d, name) or "").split()) < min_words]
+    problems = []
+    if not d.title.strip():
+        problems.append("the title is empty")
+    if short:
+        problems.append(f"too short or missing: {', '.join(short)} (fewer than {min_words} words)")
+    abstract_words = len(d.abstract.split())
+    if abstract_words > int(params.get("max_abstract_words", 300)):
+        problems.append(f"the abstract has {abstract_words} words")
+    if problems:
+        return CheckResult(False, "; ".join(problems).capitalize() + ".", {"short": short})
+    return CheckResult(True, "Title, abstract and all sections are present.")
+
+
+def report_significance_consistent(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.agents.report import report_texts
+
+    comparisons: Mapping[str, Mapping[str, Any]] = ctx.get("comparisons") or {}
+    significant = [c for c in comparisons.values() if c.get("significant")]
+    sig_terms = {t for c in significant for t in _metric_terms(c["metric"])}
+    sig_terms |= {t.lower() for t in ctx.get("significant_terms") or ()}
+    problems = []
+    for name, text in report_texts(d).items():
+        for sentence in _sentences(text):
+            if not _positive_significance(sentence):
+                continue
+            low = sentence.lower()
+            if not significant:
+                problems.append(f"{name}: {sentence[:120]!r} (no result was significant)")
+            elif not any(t in low for t in sig_terms):
+                problems.append(f"{name}: {sentence[:120]!r} (does not name a significant result)")
+    if problems:
+        return CheckResult(
+            False,
+            "Significance claimed beyond the analysis: " + "; ".join(problems[:4]) + ".",
+            {"problems": problems},
+        )
+    return CheckResult(True, "Significance is claimed only for results the analysis found significant.")
+
+
+def report_no_novelty(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.agents.gaps import NOVELTY
+    from app.agents.report import report_texts
+
+    hits = []
+    for name, text in report_texts(d).items():
+        m = NOVELTY.search(_SEARCH_BOUNDED.sub("", text or ""))
+        if m:
+            hits.append(f'{name}: "{m.group(0)}"')
+    if hits:
+        return CheckResult(
+            False,
+            f"Novelty is claimed ({'; '.join(hits[:5])}); describe the evidence instead.",
+            {"hits": hits},
+        )
+    return CheckResult(True, "No novelty is claimed.")
+
+
+def report_sections_cite(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.reports.references import cited_keys
+
+    problems = []
+    related = set(cited_keys([d.related_work]))
+    if len(related) < 2:
+        problems.append(f"related work cites {len(related)} paper(s)")
+    gap_keys = set(ctx.get("gap_paper_keys") or ())
+    if gap_keys and not gap_keys & set(cited_keys([d.research_gap])):
+        problems.append(f"the gap section cites none of the gap's evidence ({', '.join(sorted(gap_keys))})")
+    if problems:
+        return CheckResult(False, "; ".join(problems).capitalize() + ".")
+    return CheckResult(True, f"Related work cites {len(related)} papers; the gap cites its evidence.")
+
+
+def report_analysis_checked(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not ctx.get("analysis_rules_passed", False):
+        return CheckResult(
+            False, "The results analysis still fails a blocking rule; check its numbers before approving."
+        )
+    return CheckResult(True, "The analysis this report summarises passed its rules.")
+
+
+CHECKS.update(
+    {
+        "report_citations_exist": report_citations_exist,
+        "report_numbers_traceable": report_numbers_traceable,
+        "report_sections_complete": report_sections_complete,
+        "report_significance_consistent": report_significance_consistent,
+        "report_no_novelty": report_no_novelty,
+        "report_sections_cite": report_sections_cite,
+        "report_analysis_checked": report_analysis_checked,
     }
 )

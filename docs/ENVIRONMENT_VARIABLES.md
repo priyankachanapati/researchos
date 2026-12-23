@@ -46,6 +46,7 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `SANDBOX_MAX_MINUTES` / `SANDBOX_SMOKE_TIMEOUT_S` | no | Full-run cap (default 10 min) and smoke-run timeout (default 180 s) |
 | `MAX_CODE_ATTEMPTS` | no | Draft → check → smoke attempts before the code is offered for review (default 3) |
 | `REQUIRE_CODE_APPROVAL` | no | `true` (default) keeps the ◆ code gate; `false` runs code that passed its checks automatically |
+| `WEASYPRINT_LIB_DIR` | no (macOS only) | Where Homebrew's pango/gobject live for PDF export; default `/opt/homebrew/lib`. Not used on Linux |
 | `LLM_TIMEOUT_S` | no | Per-request timeout, default 120 |
 | `LLM_MAX_OUTPUT_TOKENS` | no | Default 8192 |
 | `CLERK_WEBHOOK_SIGNING_SECRET` | for user sync | Svix secret (`whsec_…`) of the Clerk webhook endpoint; the endpoint returns 503 when unset |

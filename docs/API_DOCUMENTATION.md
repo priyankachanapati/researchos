@@ -127,3 +127,13 @@ All owner-scoped; another user's ids return 404.
 | POST | `/v1/projects/{id}/runs` | `start_from` also `"analysis"` (409 unless the approved design has a successful full run); `auto` picks it when one exists |
 | GET | `/v1/projects/{id}/analyses` | Analysis versions, newest first: `{id, version, execution_id, experiment_id, rules_passed, model, created_at}` |
 | GET | `/v1/analyses/{id}` | `{analysis (statistics, content), experiment_title, experiment_version, design, execution, evaluations (RES-*)}`; 404 for other users |
+
+## Reports (Phase 8)
+
+| Method | Path | Response / notes |
+|---|---|---|
+| POST | `/v1/projects/{id}/runs` | `start_from` also `"report"` (409 unless the latest successful run has an analysis); `auto` picks it when one exists |
+| GET | `/v1/projects/{id}/reports` | Report versions, newest first: `{id, version, status, analysis_id, rules_passed, model, created_at}` |
+| GET | `/v1/reports/{id}` | `{report (content, references_list, revision_feedback), numbered (sections with [n] citations), evaluations (REP-*), approval, provenance, statistics}` |
+| GET | `/v1/reports/{id}/export?format=pdf\|docx` | The rendered file (`application/pdf` or DOCX), `Content-Disposition: attachment`, `Cache-Control: no-store`; 404 for other users |
+| POST | `/v1/approvals/{id}/decision` | Final review (`gate = report`): approve blocked by APPROVAL-001 while REP errors fail; approve completes the run and marks the project completed; revise writes a new version with the feedback; reject closes the run |

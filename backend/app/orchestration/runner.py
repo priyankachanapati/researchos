@@ -104,6 +104,7 @@ class WorkflowRunner:
                     "selected_gap_id": job.payload.get("selected_gap_id"),
                     "experiment_id": job.payload.get("experiment_id"),
                     "execution_id": job.payload.get("execution_id"),
+                    "analysis_id": job.payload.get("analysis_id"),
                 }
             )
         elif job.kind == "run.resume":
