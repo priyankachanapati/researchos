@@ -7,7 +7,7 @@ Eight specialised agents (planning, literature analysis, synthesis, gap identifi
 design, coding, results analysis, report generation) coordinated by an Adaptive Research Controller,
 with evidence-grounded RAG, neuro-symbolic validation, energy awareness and human-in-the-loop approvals.
 
-> **Current status: Phases 0–7 complete, Phase 8 built** (foundations, design system, software AI/ML knowledge base
+> **Current status: Phases 0–8 complete** (foundations, design system, software AI/ML knowledge base
 > with evaluated hybrid retrieval ([RAG_EVALUATION](docs/RAG_EVALUATION.md)), and the orchestration core
 > with the **Research Planning Agent**, symbolic rule checks and a human approval checkpoint
 > ([AGENT_ARCHITECTURE](docs/AGENT_ARCHITECTURE.md))), and the **Literature Analysis** and **Research
@@ -16,7 +16,7 @@ with evidence-grounded RAG, neuro-symbolic validation, energy awareness and huma
 > **Experiment Design + Coding** with static safety checks and execution in isolated E2B sandboxes, and
 > **Results Analysis** with computed statistics and a rule that rejects any number not found in the data,
 > and **Report Generation** with references rendered from paper metadata, PDF/DOCX export and a final review.
-> Everything is tested; Phases 0–7 are live-verified, including a real E2B experiment run.
+> Everything is tested; Phases 0–8 are live-verified, from the research plan to an approved, exported report.
 > Grounded KB answers and live agent runs need `GROQ_API_KEY` (primary) and/or `GEMINI_API_KEY` (fallback)
 > in `backend/.env`; without them the UI says so. Results analysis and reports arrive in Phases 7–9.
 > See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).

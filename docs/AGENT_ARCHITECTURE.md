@@ -1,6 +1,6 @@
 # Agent Architecture
 
-**Status: 🟡 Phases 3–8 implemented.** All eight agents (**Research Planning**, **Literature Analysis**,
+**Status: 🟡 Phases 3–8 implemented (controller pending).** All eight agents (**Research Planning**, **Literature Analysis**,
 **Research Synthesis**, **Gap Identification**, **Experiment Design**, **Coding**, **Results Analysis** and
 **Report Generation**) are built, tested and live-verified; sandboxed execution runs on E2B. The Adaptive
 Research Controller arrives in Phase 9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).

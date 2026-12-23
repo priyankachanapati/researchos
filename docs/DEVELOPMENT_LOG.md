@@ -422,3 +422,5 @@ Report v1 stays at the final review: it predates these fixes.
   inconsistency detection).
 - With per-paper evidence in the prompt, report requests exceed Groq's free-tier request size (HTTP 413)
   and every report is written by the Gemini fallback.
+- **v3 approved at the final review.** The run completed (`completed_through = report`), the project is
+  marked completed, v1 and v2 are superseded, and the exported PDF/DOCX state the approval. Phase 8 ✅.

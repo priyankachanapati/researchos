@@ -13,7 +13,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ✅ 2026-12-23 (live-verified) |
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ✅ 2026-12-23 (live E2B run verified) |
 | 7. Results analysis | Statistics, charts, number-matching rule | ✅ 2026-12-23 (live-verified) |
-| 8. Report | Report agent, deterministic references, PDF/DOCX export | 🟡 2026-12-23 (built, tested, live draft; final review pending) |
+| 8. Report | Report agent, deterministic references, PDF/DOCX export | ✅ 2026-12-23 (live-verified through the final review) |
 | 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | ⏳ |
 | 10. Hardening & evaluation | Playwright E2E, security review, deployment, evaluation metrics | ⏳ |
 
@@ -200,7 +200,7 @@ DEVELOPMENT_LOG.md). Regenerated code now receives earlier code-gate requests fo
 
 **Open:** none for this phase.
 
-## Phase 8 — Report (🟡 built and tested; live final review pending)
+## Phase 8 — Report (✅ 2026-12-23)
 
 **Built**
 - Migration `…0800_reports`; Report Generation agent writing from a deterministic context (papers with
@@ -216,3 +216,9 @@ DEVELOPMENT_LOG.md). Regenerated code now receives earlier code-gate requests fo
 **Verification:** backend 241 tests (+3 live E2B), frontend 80; lint, types and build pass. Live with Groq
 → Gemini on the verification project: report v1 passed REP after one repair; exports render (5-page PDF).
 Reading it found three problems the rules missed, now fixed and tested (see DEVELOPMENT_LOG.md).
+Two revisions at the final review, then v3 approved: the run and the project are completed, and the
+exported PDF states the approval.
+
+**Open (carried to Phase 9):** attribution errors (a sentence not supported by its cited paper's
+evidence) pass every REP rule and need an evidence-entailment check; report prompts exceed Groq's
+free-tier request size, so Gemini writes them.
