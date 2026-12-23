@@ -68,6 +68,7 @@ async def test_full_flow_over_http(
         "agents_enabled": True,
         "agent_model": "groq/openai/gpt-oss-120b",
         "kb_answers_enabled": False,
+        "sandbox_enabled": False,
     }
     pid = await _project(api, h)
 
@@ -134,16 +135,54 @@ async def test_full_flow_over_http(
         assert sel.status_code == 200
         await drain(runner, uuid.UUID(run["id"]))
 
+        # experiment design gate
+        exps = (await api.get(f"/v1/projects/{pid}/experiments", headers=h)).json()
+        exp = (await api.get(f"/v1/experiments/{exps[0]['id']}", headers=h)).json()
+        assert exp["approval"]["status"] == "pending" and exp["experiment"]["rules_passed"]
+        assert exp["gap_title"] == gset["gaps"][1]["title"] and len(exp["evaluations"]) == 7
+        pending = (await api.get("/v1/approvals", headers=h)).json()
+        assert [a["gate"] for a in pending] == ["design"]
+        bad = await api.post(
+            f"/v1/approvals/{pending[0]['id']}/decision",
+            json={"decision": "approve", "selected_gap_id": chosen},
+            headers=h,
+        )
+        assert bad.status_code == 422
+        ok = await api.post(
+            f"/v1/approvals/{pending[0]['id']}/decision", json={"decision": "approve"}, headers=h
+        )
+        assert ok.status_code == 200
+        await drain(runner, uuid.UUID(run["id"]))
+
+        # code gate: the fake model's first draft imported requests; the repair passed
+        exp = (await api.get(f"/v1/experiments/{exps[0]['id']}", headers=h)).json()
+        code = (await api.get(f"/v1/experiment-code/{exp['code'][0]['id']}", headers=h)).json()
+        assert code["code"]["ready"] and len(code["code"]["attempts"]) == 2
+        assert "CODE-002" in code["code"]["attempts"][0]["problems"][0]  # networking import blocked
+        assert [e["kind"] for e in code["executions"]] == ["smoke"] and code["executions"][0][
+            "status"
+        ] == "succeeded"
+        pending = (await api.get("/v1/approvals", headers=h)).json()
+        assert [a["gate"] for a in pending] == ["code"]
+        ok = await api.post(
+            f"/v1/approvals/{pending[0]['id']}/decision", json={"decision": "approve"}, headers=h
+        )
+        assert ok.status_code == 200
+        await drain(runner, uuid.UUID(run["id"]))
+        final_exp = (await api.get(f"/v1/experiments/{exps[0]['id']}", headers=h)).json()
+        assert final_exp["latest_execution"]["status"] == "succeeded"
+        assert final_exp["latest_execution"]["results"]["conditions"][1]["metrics"]["accuracy"] == 0.86
+
     detail = (await api.get(f"/v1/runs/{run['id']}", headers=h)).json()
     assert detail["run"]["status"] == "completed" and detail["stages"][0]["status"] == "succeeded"
-    assert detail["run"]["completed_through"] == "gaps"
+    assert detail["run"]["completed_through"] == "coding"
     assert (await api.get("/v1/approvals", headers=h)).json() == []
     decided = (await api.get("/v1/approvals", params={"status": "decided"}, headers=h)).json()
-    assert sorted(a["gate"] for a in decided) == ["gap", "plan"]
+    assert sorted(a["gate"] for a in decided) == ["code", "design", "gap", "plan"]
     final = (await api.get(f"/v1/gap-sets/{sets[0]['id']}", headers=h)).json()
     assert final["gap_set"]["status"] == "selected" and final["gap_set"]["selected_gap_id"] == chosen
     project = (await api.get(f"/v1/projects/{pid}", headers=h)).json()
-    assert project["status"] == "paused" and project["current_stage"] == "gaps"
+    assert project["status"] == "paused" and project["current_stage"] == "coding"
 
 
 async def test_approval_rule_blocks_over_http(

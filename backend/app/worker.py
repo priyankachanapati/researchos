@@ -17,6 +17,7 @@ import socket
 from app.core.config import get_settings
 from app.db.session import Database, create_engine
 from app.orchestration import jobs
+from app.orchestration.experiment_stage import build_experiment_toolkit
 from app.orchestration.literature_stage import build_toolkit, http_client
 from app.orchestration.runner import WorkflowRunner, checkpoint_dsn, llm_from_settings
 
@@ -46,7 +47,8 @@ async def main() -> None:
             db,
             checkpoint_dsn(settings.database_url.get_secret_value()),
             llm=llm,
-            literature=build_toolkit(settings, client),
+            literature=(lit := build_toolkit(settings, client)),
+            experiments=build_experiment_toolkit(settings, lit.embedder),
         ) as runner,
     ):
         logger.info("worker %s ready (model: %s)", worker_id, getattr(llm, "model", "none"))

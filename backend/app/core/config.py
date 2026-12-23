@@ -68,6 +68,14 @@ class Settings(BaseSettings):
     lit_max_pages: int = Field(default=40, ge=1, le=200)
     lit_passages_per_paper: int = Field(default=6, ge=1, le=20)
 
+    # Experiments (Phase 6). Generated code runs only in E2B sandboxes with the network off.
+    e2b_api_key: SecretStr | None = None
+    sandbox_template: str | None = None  # default: the e2b-code-interpreter template
+    sandbox_max_minutes: int = Field(default=10, ge=1, le=55)
+    sandbox_smoke_timeout_s: int = Field(default=180, ge=30, le=900)
+    max_code_attempts: int = Field(default=3, ge=1, le=6)
+    require_code_approval: bool = True
+
     _split_parties = field_validator("clerk_authorized_parties", mode="before")(_split_csv)
     _split_origins = field_validator("cors_origins", mode="before")(_split_csv)
 

@@ -16,6 +16,9 @@ import {
   Sparkles,
   Stamp,
   Telescope,
+  FlaskConical,
+  Code2,
+  Terminal,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -47,6 +50,12 @@ const EVENT_META: Record<string, { icon: LucideIcon; tone?: string }> = {
   "synthesis.created": { icon: GitCompareArrows, tone: "text-primary" },
   "gaps.search_checked": { icon: FileSearch },
   "gaps.created": { icon: Telescope, tone: "text-primary" },
+  "gap.selected": { icon: CheckCircle2, tone: "text-success" },
+  "design.created": { icon: FlaskConical, tone: "text-primary" },
+  "coding.attempt": { icon: Code2 },
+  "code.created": { icon: Code2, tone: "text-primary" },
+  "code.auto_approved": { icon: Code2 },
+  "execution.finished": { icon: Terminal, tone: "text-primary" },
   "run.cancelled": { icon: CircleSlash },
   "run.closed": { icon: CircleSlash },
 };

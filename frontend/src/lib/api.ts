@@ -322,6 +322,7 @@ export interface Capabilities {
   agents_enabled: boolean;
   agent_model: string | null;
   kb_answers_enabled: boolean;
+  sandbox_enabled?: boolean;
 }
 
 export interface Run {
@@ -493,7 +494,7 @@ export function isActiveRun(run: Pick<Run, "status"> | null | undefined): boolea
 
 // ----------------------------------------------------------------------------- literature (Phase 4)
 
-export type StartFrom = "auto" | "planning" | "literature" | "gaps";
+export type StartFrom = "auto" | "planning" | "literature" | "gaps" | "design" | "coding";
 
 export interface PaperMeta {
   id: string;
@@ -717,4 +718,112 @@ export interface GapSetDetail {
 export const gapsApi = {
   list: (t: TokenGetter, projectId: string) => apiFetch<GapSet[]>(`/v1/projects/${enc(projectId)}/gap-sets`, t),
   detail: (t: TokenGetter, gapSetId: string) => apiFetch<GapSetDetail>(`/v1/gap-sets/${enc(gapSetId)}`, t),
+};
+
+// ----------------------------------------------------------------------------- experiments (Phase 6)
+
+export interface ExperimentDesign {
+  title: string;
+  objective: string;
+  hypotheses: { id: string; h0: string; h1: string; independent_variable: string; dependent_variable: string }[];
+  independent_variables: { name: string; description: string; levels: string[] }[];
+  dependent_variables: { name: string; metric: string }[];
+  control: { name: string; description: string };
+  treatments: { name: string; description: string }[];
+  baselines: string[];
+  datasets: { dataset_id: string; usage: string }[];
+  metrics: { name: string; definition: string; higher_is_better: boolean }[];
+  methodology: string[];
+  statistical_test: string;
+  budget: { max_minutes: number; seeds: number[] };
+  threats_to_validity: string[];
+  limitations_vs_gap: string;
+  repairs?: string[][];
+}
+
+export interface Experiment {
+  id: string;
+  project_id: string;
+  run_id: string | null;
+  gap_id: string | null;
+  version: number;
+  status: "pending_approval" | "approved" | "superseded" | "rejected";
+  content: ExperimentDesign;
+  rules_passed: boolean;
+  revision_feedback: string | null;
+  model: string | null;
+  created_at: string;
+}
+
+export interface Execution {
+  id: string;
+  code_id: string;
+  kind: "smoke" | "full";
+  attempt: number;
+  status: "succeeded" | "failed" | "timeout" | "invalid_results" | "error";
+  exit_code: number | null;
+  stdout_tail: string;
+  stderr_tail: string;
+  results: { conditions: { name: string; seed: number; metrics: Record<string, number> }[]; notes?: string } | null;
+  problems: string[];
+  sandbox_id: string | null;
+  provider: string;
+  duration_ms: number | null;
+  timeout_s: number;
+  created_at: string;
+}
+
+export interface CodeSummary {
+  id: string;
+  version: number;
+  status: Experiment["status"];
+  ready: boolean;
+  created_at: string;
+}
+
+export interface ExperimentDetail {
+  experiment: Experiment;
+  gap_title: string | null;
+  evaluations: RuleEvaluation[];
+  approval: Approval | null;
+  code: CodeSummary[];
+  latest_execution: Execution | null;
+}
+
+export interface CodeCitation {
+  used_for: string;
+  quote: string;
+  verified: boolean;
+  source: string | null;
+  url: string | null;
+  section: string | null;
+}
+
+export interface ExperimentCode {
+  id: string;
+  experiment_id: string;
+  version: number;
+  status: Experiment["status"];
+  files: { path: string; content: string }[];
+  entrypoint: string;
+  notes: string;
+  kb_citations: CodeCitation[];
+  attempts: { attempt: number; problems: string[]; smoke: string }[];
+  ready: boolean;
+  revision_feedback: string | null;
+  model: string | null;
+  created_at: string;
+}
+
+export interface CodeDetail {
+  code: ExperimentCode;
+  evaluations: RuleEvaluation[];
+  approval: Approval | null;
+  executions: Execution[];
+}
+
+export const experimentsApi = {
+  list: (t: TokenGetter, projectId: string) => apiFetch<Experiment[]>(`/v1/projects/${enc(projectId)}/experiments`, t),
+  detail: (t: TokenGetter, id: string) => apiFetch<ExperimentDetail>(`/v1/experiments/${enc(id)}`, t),
+  code: (t: TokenGetter, id: string) => apiFetch<CodeDetail>(`/v1/experiment-code/${enc(id)}`, t),
 };

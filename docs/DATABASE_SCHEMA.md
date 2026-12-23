@@ -123,3 +123,13 @@ visible only through a `project_papers` link owned by the user. Writes come from
 
 `literature_searches.purpose` distinguishes the review (`review`) from targeted gap checks (`gap_check`).
 SELECT-only grants with owner policies; audit trigger on `gap_sets`.
+
+## Implemented (migration `20261223000600_experiments`)
+
+| Table | Purpose | Notes |
+|---|---|---|
+| `experiments` | Versioned designs for a selected gap | Unique `(project_id, version)`; status pending_approval / approved / superseded / rejected; content = the design (+ repairs); `rules_passed` |
+| `experiment_code` | Versioned code drafts | Unique `(experiment_id, version)`; files, entrypoint, notes, checked KB citations, static-check results, repair attempts, `ready` |
+| `executions` | Every sandbox run | kind smoke / full; status succeeded / failed / timeout / invalid_results / error; exit code, stdout/stderr tails, validated results, problems, sandbox id, provider, duration, timeout |
+
+SELECT-only grants with owner policies; audit triggers on `experiments` and `experiment_code`.

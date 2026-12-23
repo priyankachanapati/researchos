@@ -22,6 +22,9 @@ from app.db.models import (
     ACTIVE_RUN_STATUSES,
     Approval,
     ApprovalStatus,
+    Experiment,
+    ExperimentCode,
+    GapSet,
     Job,
     Project,
     ProjectStatus,
@@ -54,16 +57,28 @@ class StartOptions:
     llm_configured: bool
 
 
-StartFrom = Literal["auto", "planning", "literature", "gaps"]
+StartFrom = Literal["auto", "planning", "literature", "gaps", "design", "coding"]
+_PIPELINE = ["planning", "literature", "synthesis", "gaps", "experiment_design", "coding"]
 STAGES_FROM = {
-    "planning": ["planning", "literature", "synthesis", "gaps"],
-    "literature": ["literature", "synthesis", "gaps"],
-    "gaps": ["gaps"],
+    "planning": _PIPELINE,
+    "literature": _PIPELINE[1:],
+    "gaps": _PIPELINE[3:],
+    "design": _PIPELINE[4:],
+    "coding": _PIPELINE[5:],
 }
 QUEUED_NOTE = {
     "planning": "",
     "literature": " (continuing from the approved plan)",
     "gaps": " (continuing from the synthesis)",
+    "design": " (continuing from the selected gap)",
+    "coding": " (continuing from the approved experiment design)",
+}
+STAGE_OF = {
+    "planning": "planning",
+    "literature": "literature",
+    "gaps": "gaps",
+    "design": "experiment_design",
+    "coding": "coding",
 }
 
 
@@ -93,6 +108,36 @@ async def synthesis_for(s: Any, project_id: uuid.UUID, question_version: int) ->
         .limit(1)
     )
     return syn
+
+
+async def selected_gap_for(s: Any, project_id: uuid.UUID, question_version: int) -> GapSet | None:
+    found: GapSet | None = await s.scalar(
+        select(GapSet)
+        .join(WorkflowRun, WorkflowRun.id == GapSet.run_id)
+        .where(
+            GapSet.project_id == project_id,
+            GapSet.status == "selected",
+            WorkflowRun.question_version == question_version,
+        )
+        .order_by(GapSet.version.desc())
+        .limit(1)
+    )
+    return found
+
+
+async def approved_experiment_for(s: Any, project_id: uuid.UUID, question_version: int) -> Experiment | None:
+    found: Experiment | None = await s.scalar(
+        select(Experiment)
+        .join(WorkflowRun, WorkflowRun.id == Experiment.run_id)
+        .where(
+            Experiment.project_id == project_id,
+            Experiment.status == "approved",
+            WorkflowRun.question_version == question_version,
+        )
+        .order_by(Experiment.version.desc())
+        .limit(1)
+    )
+    return found
 
 
 async def start_run(
@@ -127,16 +172,40 @@ async def start_run(
             )
         approved = await approved_plan_for(s, project_id, question.version)
         synthesis = await synthesis_for(s, project_id, question.version) if approved else None
-        if start_from in ("literature", "gaps") and approved is None:
+        gap_set = await selected_gap_for(s, project_id, question.version) if synthesis else None
+        experiment = await approved_experiment_for(s, project_id, question.version) if gap_set else None
+        needs = {
+            "literature": (approved, "Approve a research plan for the current question first."),
+            "gaps": (synthesis, "Complete a literature review and synthesis before identifying gaps."),
+            "design": (gap_set, "Select a research gap before designing the experiment."),
+            "coding": (experiment, "Approve an experiment design before generating code."),
+        }
+        if start_from in needs and needs[start_from][0] is None:
+            raise WorkflowError(409, needs[start_from][1])
+        if start_from in ("literature", "gaps", "design", "coding") and approved is None:
             raise WorkflowError(409, "Approve a research plan for the current question first.")
-        if start_from == "gaps" and synthesis is None:
-            raise WorkflowError(409, "Complete a literature review and synthesis before identifying gaps.")
         if start_from == "auto":
-            begin = "gaps" if synthesis else ("literature" if approved else "planning")
+            begin = (
+                "coding"
+                if experiment
+                else "design"
+                if gap_set
+                else "gaps"
+                if synthesis
+                else "literature"
+                if approved
+                else "planning"
+            )
         else:
             begin = start_from
         approved_id = str(approved.id) if (approved is not None and begin != "planning") else None
-        synthesis_id = str(synthesis.id) if (synthesis is not None and begin == "gaps") else None
+        synthesis_id = (
+            str(synthesis.id) if (synthesis is not None and begin in ("gaps", "design", "coding")) else None
+        )
+        selected_gap_id = (
+            str(gap_set.selected_gap_id) if (gap_set is not None and begin in ("design", "coding")) else None
+        )
+        experiment_id = str(experiment.id) if (experiment is not None and begin == "coding") else None
 
     seed = random.SystemRandom().randrange(2**31)  # recorded for reproducibility (G10)
     try:
@@ -151,8 +220,10 @@ async def start_run(
                     "start_from": begin,
                     "approved_plan_id": approved_id,
                     "synthesis_id": synthesis_id,
+                    "selected_gap_id": selected_gap_id,
+                    "experiment_id": experiment_id,
                     "stages": STAGES_FROM[begin],
-                    "rules": ["plan.toml v1", "literature.toml v1", "gaps.toml v1"],
+                    "rules": ["plan.toml v1", "literature.toml v1", "gaps.toml v1", "experiments.toml v1"],
                 },
             )
             s.add(run)
@@ -162,13 +233,19 @@ async def start_run(
                 s,
                 kind="run.start",
                 run_id=run.id,
-                payload={"start_from": begin, "approved_plan_id": approved_id, "synthesis_id": synthesis_id},
+                payload={
+                    "start_from": begin,
+                    "approved_plan_id": approved_id,
+                    "synthesis_id": synthesis_id,
+                    "selected_gap_id": selected_gap_id,
+                    "experiment_id": experiment_id,
+                },
             )
             await store.set_project_workflow(
                 s,
                 project_id,
                 ProjectStatus.active,
-                ResearchStage(begin),
+                ResearchStage(STAGE_OF[begin]),
             )
             await store.emit(
                 s,
@@ -245,6 +322,16 @@ async def decide(
             ).all()
             ctx["gap_ids"] = [str(g) for g in gap_ids]
             ctx["selected_gap_id"] = str(selected_gap_id) if selected_gap_id else None
+        elif gate == "design":
+            if edited_plan is not None or selected_gap_id is not None:
+                raise WorkflowError(422, "edited_plan and selected_gap_id do not apply to design approval.")
+            failing = await store.failing_rules(s, approval.target_id)
+            ctx["failing_rules"] = failing if decision == "approve" else []
+        elif gate == "code":
+            if edited_plan is not None or selected_gap_id is not None:
+                raise WorkflowError(422, "edited_plan and selected_gap_id do not apply to code approval.")
+            code = await s.get(ExperimentCode, approval.target_id)
+            ctx["code_ready"] = bool(code and code.ready)
         else:
             raise WorkflowError(422, f"Decisions for the {gate} gate are not supported yet.")
 

@@ -92,6 +92,21 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 - Targeted searches send only the model-written gap queries to the scholarly APIs; search results are shown
   with "metadata not verified" (they are not used as evidence).
 
+### Generated code (Phase 6)
+- **Never on our servers:** generated code runs only in E2B microVM sandboxes, one fresh sandbox per run,
+  destroyed afterwards (E2B also expires it at its timeout).
+- **No network:** sandboxes are created with `allow_internet_access=False` (all outbound traffic denied).
+- **No secrets:** the sandbox receives only the code, dataset files and `SMOKE`; model and database keys
+  never enter it.
+- **Hard limits:** smoke runs 180 s, full runs ≤ `SANDBOX_MAX_MINUTES` (10 min by default).
+- **Static checks first** (defence in depth): forbidden networking/process/threading/dynamic-code modules
+  and calls, unknown packages and absolute paths outside the working directory block the code before it
+  runs; findings are fed back to the agent.
+- **Humans approve** the design and (by default) the code before the full run; failing code cannot be
+  approved (CODEGATE-001).
+- Live escape tests (`tests/sandbox/test_e2b_live.py`) check outbound network blocked, timeout enforced and
+  no secrets in the environment; they run when `E2B_API_KEY` is set.
+
 ## Required Clerk configuration
 Clerk Dashboard → Sessions → Customize session token:
 ```json
@@ -103,5 +118,5 @@ Enable the Supabase integration in Clerk and add Clerk as a third-party auth pro
 
 ## Known gaps (tracked)
 - Rate limiting on the API → Phase 10.
-- Code-execution sandbox → Phase 6. Prompt-injection hardening for retrieved papers → Phase 4.
+- Prompt-injection hardening for retrieved papers → Phase 4 (done: data blocks, no tools).
 - Per-user limits on runs and model spend → Phase 10.

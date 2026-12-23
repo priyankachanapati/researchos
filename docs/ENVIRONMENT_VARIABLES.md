@@ -41,6 +41,11 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `LIT_MAX_QUERIES` / `LIT_RESULTS_PER_QUERY` | no | Defaults 6 / 8 |
 | `LIT_MAX_PAPERS` / `LIT_MIN_RELEVANCE` | no | Defaults 8 / 0.55 (cosine, bge-small) |
 | `LIT_MAX_PDF_MB` / `LIT_MAX_PAGES` / `LIT_PASSAGES_PER_PAPER` | no | Defaults 25 / 40 / 6 |
+| `E2B_API_KEY` | for running experiments | E2B key; generated code runs only in E2B sandboxes with outbound network disabled. Without it the coding stage stops with a clear error |
+| `SANDBOX_TEMPLATE` | no | E2B template (default: the e2b-code-interpreter template with numpy, pandas, scipy, scikit-learn, matplotlib) |
+| `SANDBOX_MAX_MINUTES` / `SANDBOX_SMOKE_TIMEOUT_S` | no | Full-run cap (default 10 min) and smoke-run timeout (default 180 s) |
+| `MAX_CODE_ATTEMPTS` | no | Draft → check → smoke attempts before the code is offered for review (default 3) |
+| `REQUIRE_CODE_APPROVAL` | no | `true` (default) keeps the ◆ code gate; `false` runs code that passed its checks automatically |
 | `LLM_TIMEOUT_S` | no | Per-request timeout, default 120 |
 | `LLM_MAX_OUTPUT_TOKENS` | no | Default 8192 |
 | `CLERK_WEBHOOK_SIGNING_SECRET` | for user sync | Svix secret (`whsec_…`) of the Clerk webhook endpoint; the endpoint returns 503 when unset |
@@ -51,7 +56,7 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 |---|---|
 | `TEST_DATABASE_URL` | Admin URL of a disposable Postgres (printed by `backend/scripts/test-db.sh`) |
 
-Later phases will add `E2B_API_KEY` and
+Later phases may add
 possibly `SUPABASE_URL`/`SUPABASE_ANON_KEY` if browser Realtime is adopted. They will be documented here when introduced.
 
 The worker (`python -m app.worker`) reads the same `backend/.env` as the API.

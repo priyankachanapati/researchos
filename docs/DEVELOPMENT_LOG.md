@@ -243,3 +243,32 @@ No new dependencies or services.
 - Absence judgements still rely on the model reading titles and abstracts of 6 results per gap; the label
   is explicitly search-bounded and the evidence is shown, but it is not a systematic review.
 - Without a Semantic Scholar key a third of targeted searches fail; failed databases are shown per gap.
+
+## 2026-12-23 — Phase 6 (Experiment design, coding, sandbox)
+
+**Built:** see IMPLEMENTATION_PLAN.md (Phase 6), AGENT_ARCHITECTURE.md and SECURITY_DOCUMENTATION.md.
+
+**Dependencies added (approved in §19: "Sandbox: E2B (recommended)", confirmed by the user):**
+`e2b-code-interpreter` 2.11 (with `e2b` 2.68).
+
+**Decisions**
+- **Offline data:** with the sandbox network off, experiments use a platform-provided catalogue. The
+  knowledge base is exported with its *stored* embeddings and the labelled questions with query
+  embeddings, so dense, sparse and fused retrieval can be compared with no model download.
+- **No LLM inside experiments:** metrics must be computable from data (DES-002). Gaps about LLM
+  behaviour (e.g. claim-level faithfulness) get a measurable proxy and an explicit statement of what is
+  lost (`limitations_vs_gap`).
+- **Two safety layers:** static AST checks before running, E2B isolation while running.
+- **Failing code is not offered for approval:** CODEGATE-001; the researcher can still request a revision.
+
+**Live run (design stage, Groq; E2B key not yet configured)**
+- From selected gap G1 (claim-level faithfulness), the design agent produced v1 in 3.9 s (4,101 tokens):
+  dense_only vs rrf_hybrid on `researchos-kb-retrieval`, coverage@10, precision@10 and latency, paired
+  t-test, 3 seeds, ≤ 10 min; **7/7 DES rules passed on the first draft**; it states that retrieval
+  coverage is only a proxy for claim-level faithfulness.
+- Observation for the researcher: retrieval is deterministic, so the three seeds will not vary results.
+- The run card correctly warns that code cannot run until `E2B_API_KEY` is set. The design is left
+  pending for the researcher's decision.
+
+**Issue found by tests and fixed:** the run card only recognised completed reviews when a run had stopped
+at synthesis or gaps; runs that went further (design/coding) made it forget earlier stages.

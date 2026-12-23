@@ -53,7 +53,13 @@ export function ProjectFrame({ children }: { children: (data: ProjectFrameData) 
   if (project.isPending) return <FrameSkeleton />;
   const p = project.data;
   const latest = runs.data?.[0];
-  const pendingGate = latest?.status === "waiting_approval" ? (latest.current_stage === "gaps" ? "gap" : "plan") : null;
+  const GATE_OF: Record<string, "plan" | "gap" | "design" | "code"> = {
+    planning: "plan",
+    gaps: "gap",
+    experiment_design: "design",
+    coding: "code",
+  };
+  const pendingGate = latest?.status === "waiting_approval" ? (GATE_OF[latest.current_stage ?? ""] ?? null) : null;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">

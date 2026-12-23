@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BookOpenText, ClipboardList, GitCompareArrows, LayoutPanelLeft, Telescope } from "lucide-react";
+import { Activity, BookOpenText, ClipboardList, FlaskConical, GitCompareArrows, LayoutPanelLeft, Telescope } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function ProjectNav({ projectId, pendingGate }: { projectId: string; pendingGate?: "plan" | "gap" | null }) {
+export function ProjectNav({ projectId, pendingGate }: { projectId: string; pendingGate?: "plan" | "gap" | "design" | "code" | null }) {
   const pathname = usePathname();
   const base = `/projects/${projectId}`;
   const items = [
@@ -14,6 +14,13 @@ export function ProjectNav({ projectId, pendingGate }: { projectId: string; pend
     { href: `${base}/literature`, label: "Literature", icon: BookOpenText, active: pathname.startsWith(`${base}/literature`) },
     { href: `${base}/synthesis`, label: "Synthesis", icon: GitCompareArrows, active: pathname.startsWith(`${base}/synthesis`) },
     { href: `${base}/gaps`, label: "Gaps", icon: Telescope, active: pathname.startsWith(`${base}/gaps`), dot: pendingGate === "gap" },
+    {
+      href: `${base}/experiment`,
+      label: "Experiment",
+      icon: FlaskConical,
+      active: pathname.startsWith(`${base}/experiment`),
+      dot: pendingGate === "design" || pendingGate === "code",
+    },
     { href: `${base}/monitor`, label: "Agent activity", icon: Activity, active: pathname.startsWith(`${base}/monitor`) },
   ];
   return (

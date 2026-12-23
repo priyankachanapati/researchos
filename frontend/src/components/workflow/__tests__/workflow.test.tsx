@@ -14,6 +14,7 @@ vi.mock("@/lib/queries", () => ({
   useStartRun: () => ({ mutate: startMutate, isPending: false }),
   useCancelRun: () => ({ mutate: vi.fn(), isPending: false }),
   useProjectPlans: () => ({ data: [] }),
+  useExperiments: () => ({ data: [] }),
   useCapabilities: () => ({ isPending: false, data: { agents_enabled: agentsEnabled, agent_model: null, kb_answers_enabled: false } }),
 }));
 

@@ -11,6 +11,7 @@ class Capabilities(BaseModel):
     agents_enabled: bool
     agent_model: str | None
     kb_answers_enabled: bool
+    sandbox_enabled: bool = False
 
 
 class RunOut(BaseModel):

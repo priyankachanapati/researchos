@@ -18,6 +18,7 @@ dependencies = [
   "groq>=1.7.0",
   "google-genai>=3.12.0",
   "pymupdf>=2.3",
+  "e2b-code-interpreter>=2.11.15",
 ]
 
 [dependency-groups]
@@ -40,7 +41,10 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
-markers = ["db: requires the test Postgres database (TEST_DATABASE_URL)"]
+markers = [
+  "db: requires the test Postgres database (TEST_DATABASE_URL)",
+  "e2b: runs code in a real E2B sandbox (E2B_API_KEY)",
+]
 # PyMuPDF's SWIG bindings warn at import on Python 3.12 (third-party, harmless)
 filterwarnings = ["ignore:builtin type .* has no __module__ attribute:DeprecationWarning"]
 
@@ -56,7 +60,9 @@ ignore = ["S101", "RUF001", "RUF002"]  # asserts; "›" is our intentional headi
 "tests/**" = ["S105", "S106", "S608"]
 "app/rag/ingest.py" = ["E501"]  # long SQL statements read better unwrapped
 "app/rag/evaluation.py" = ["E501", "ASYNC240"]  # offline CLI; report strings
-"app/rag/parsers.py" = ["E501"]  # directive tables kept on few lines
+"app/rag/parsers.py" = ["E501"]
+"tests/test_dataset_export.py" = ["E501"]  # SQL fixtures read better unwrapped
+"tests/sandbox/test_e2b_live.py" = ["E501"]  # generated-code fixtures  # directive tables kept on few lines
 
 [tool.mypy]
 python_version = "3.12"

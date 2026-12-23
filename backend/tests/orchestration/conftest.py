@@ -12,6 +12,8 @@ from typing import Any
 import pytest
 from sqlalchemy import update
 
+from app.agents.coding import CodeDraft
+from app.agents.design import ExperimentDesign
 from app.agents.gaps import AddressingJudgement, GapSetDraft
 from app.agents.literature import PaperAnalysisDraft
 from app.agents.synthesis import SynthesisDraft
@@ -23,9 +25,11 @@ from app.literature.fulltext import FetchError
 from app.literature.sources import CandidatePaper, Verification
 from app.llm.client import CallRecord, Meter
 from app.orchestration import jobs
+from app.orchestration.experiment_stage import ExperimentToolkit
 from app.orchestration.literature_stage import LiteratureConfig, LiteratureToolkit
 from app.orchestration.runner import WorkflowRunner, checkpoint_dsn
 from app.orchestration.service import StartOptions
+from app.sandbox.runner import ExecutionRequest, ExecutionResult
 from app.symbolic.engine import default_engine
 
 from ..conftest import new_user_id
@@ -106,12 +110,17 @@ class FakeLLM:
         *,
         analysis_error: Exception | None = None,
         judge_error: Exception | None = None,
+        code_script: list[str] | None = None,
+        design: dict[str, Any] | None = None,
     ) -> None:
         self.script = script
         self.prompts: list[str] = []  # planning prompts only
         self.calls: list[str] = []  # schema name of every call
         self.analysis_error = analysis_error
         self.judge_error = judge_error
+        self.code_script = code_script if code_script is not None else ["bad_import", "good"]
+        self.design = design
+        self.code_calls = 0
 
     async def parse(
         self, *, schema: Any, system: str, user: str, agent: str, purpose: str, meter: Meter
@@ -125,6 +134,12 @@ class FakeLLM:
             item = fake_gaps(user)
         elif schema is AddressingJudgement:
             item = self.judge_error or fake_judgement(user)
+        elif schema is ExperimentDesign:
+            item = self.design or fake_design()
+        elif schema is CodeDraft:
+            self.code_calls += 1
+            kind = self.code_script[min(self.code_calls, len(self.code_script)) - 1]
+            item = fake_code(kind, user)
         else:
             self.prompts.append(user)
             n = len(self.prompts)
@@ -285,6 +300,108 @@ def fake_judgement(prompt: str) -> dict[str, Any]:
     return {
         "results": [{"index": int(n), "relation": relation(text), "reason": "fake"} for n, text in results]
     }
+
+
+def fake_design(**overrides: Any) -> dict[str, Any]:
+    design = {
+        "title": "Fusion vs dense retrieval on bundled data",
+        "objective": "Test whether fusion improves retrieval quality.",
+        "hypotheses": [
+            {
+                "id": "H1",
+                "h0": "No difference",
+                "h1": "Fusion is better",
+                "independent_variable": "retriever",
+                "dependent_variable": "quality",
+            }
+        ],
+        "independent_variables": [{"name": "retriever", "description": "method", "levels": ["dense", "rrf"]}],
+        "dependent_variables": [{"name": "quality", "metric": "accuracy"}],
+        "control": {"name": "dense_only", "description": "dense baseline"},
+        "treatments": [{"name": "rrf", "description": "fusion"}],
+        "baselines": ["dense retrieval"],
+        "datasets": [{"dataset_id": "sklearn-bundled", "usage": "iris"}],
+        "metrics": [
+            {"name": "accuracy", "definition": "share of correct predictions", "higher_is_better": True}
+        ],
+        "methodology": ["load data", "run both conditions", "compare"],
+        "statistical_test": "paired t-test, alpha 0.05",
+        "budget": {"max_minutes": 5, "seeds": [1, 2, 3]},
+        "threats_to_validity": ["small data"],
+        "limitations_vs_gap": "Proxy metric only.",
+    }
+    design.update(overrides)
+    return design
+
+
+GOOD_RESULTS = (
+    '{"conditions": [{"name": "dense_only", "seed": 1, "metrics": {"accuracy": 0.81}}, '
+    '{"name": "rrf", "seed": 1, "metrics": {"accuracy": 0.86}}]}'
+)
+
+
+def fake_code(kind: str, prompt: str) -> dict[str, Any]:
+    body = {
+        "good": "",
+        "bad_import": "import requests\n",
+        "crash": "raise SystemExit(3)  # FAKE_CRASH\n",
+        "timeout": "# FAKE_TIMEOUT\n",
+        "bad_results": "# FAKE_BAD_RESULTS\n",
+    }[kind]
+    code = (
+        "import json\nimport os\nimport random\n\nimport numpy as np\n"
+        + body
+        + "random.seed(1)\nnp.random.seed(1)\nSMOKE = os.environ.get('SMOKE') == '1'\n"
+        + f"# RESULTS: {GOOD_RESULTS}\n"
+        + "with open('results.json', 'w') as f:\n    json.dump({}, f)\n"
+    )
+    kb = re.search(r'<passage label="(K\d+)"[^>]*>\n(.{20,80}?)[.\n]', prompt, re.S)
+    citations = [{"used_for": "API usage", "passage": kb.group(1), "quote": kb.group(2)}] if kb else []
+    return {
+        "files": [{"path": "main.py", "content": code}],
+        "entrypoint": "main.py",
+        "notes": f"fake code ({kind})",
+        "kb_citations": citations,
+    }
+
+
+class FakeRunner:
+    """Stands in for E2B: never executes code; derives the outcome from markers in it."""
+
+    provider = "fake"
+
+    def __init__(self, error: str | None = None, fail_full: bool = False) -> None:
+        self.requests: list[ExecutionRequest] = []
+        self.error = error
+        self.fail_full = fail_full
+
+    async def run(self, request: ExecutionRequest) -> ExecutionResult:
+        self.requests.append(request)
+        code = request.files.get(request.entrypoint, "")
+        if self.error:
+            return ExecutionResult(None, "", "", None, False, 5, None, self.provider, error=self.error)
+        if "FAKE_TIMEOUT" in code:
+            return ExecutionResult(
+                None, "", f"Timed out after {request.timeout_s} s", None, True, 10, "sbx", "fake"
+            )
+        if "FAKE_CRASH" in code or (self.fail_full and not request.smoke):
+            return ExecutionResult(3, "", "Traceback ...\nValueError: boom", None, False, 10, "sbx", "fake")
+        if "FAKE_BAD_RESULTS" in code:
+            return ExecutionResult(0, "done", "", '{"conditions": []}', False, 10, "sbx", "fake")
+        m = re.search(r"# RESULTS: (\{.*\})", code)
+        return ExecutionResult(0, "done\n", "", m.group(1) if m else None, False, 12, "sbx-fake", "fake")
+
+
+def fake_experiments(tmp: Any = None, **kw: Any) -> ExperimentToolkit:
+    import tempfile
+    from pathlib import Path
+
+    return ExperimentToolkit(
+        runner=kw.pop("runner", FakeRunner()),
+        embedder_factory=HashEmbedder,
+        dataset_cache=Path(tmp or tempfile.mkdtemp()),
+        **{"max_minutes": 10, "smoke_timeout_s": 60, "max_attempts": 3, "require_code_approval": True, **kw},
+    )
 
 
 class HashEmbedder:
@@ -459,13 +576,14 @@ def fake_toolkit(
 
 @pytest.fixture
 def make_runner(database: Database, database_url: str) -> Callable[[Any], Any]:
-    def factory(llm: Any, literature: LiteratureToolkit | None = None) -> Any:
+    def factory(llm: Any, literature: LiteratureToolkit | None = None, experiments: Any = None) -> Any:
         return WorkflowRunner.open(
             database,
             checkpoint_dsn(database_url),
             llm=llm,
             rules=default_engine(),
             literature=literature or fake_toolkit(),
+            experiments=experiments or fake_experiments(),
         )
 
     return factory
@@ -545,3 +663,40 @@ async def select_first_gap(db: Database, user: AuthenticatedUser, run_id: uuid.U
         selected_gap_id=gap_id,
     )
     return gap_id
+
+
+async def approve_gate(
+    db: Database, user: AuthenticatedUser, run_id: uuid.UUID, gate: str, **kw: Any
+) -> uuid.UUID:
+    """Approve the pending approval of `gate` for a run; returns the approval's target id."""
+    from sqlalchemy import select
+
+    from app.db.models import Approval, ApprovalStatus
+    from app.orchestration.service import decide
+
+    async with db.user_transaction(user) as s:
+        approval = await s.scalar(
+            select(Approval).where(
+                Approval.run_id == run_id, Approval.gate == gate, Approval.status == ApprovalStatus.pending
+            )
+        )
+    assert approval is not None, f"no pending {gate} approval"
+    await decide(
+        db,
+        user,
+        default_engine(),
+        approval.id,
+        decision=kw.pop("decision", "approve"),
+        feedback=kw.pop("feedback", None),
+        edited_plan=None,
+        **kw,
+    )
+    return approval.target_id
+
+
+async def finish_experiment(db: Database, user: AuthenticatedUser, runner: Any, run_id: uuid.UUID) -> None:
+    """From a pending design gate: approve the design, then the code, and run it."""
+    await approve_gate(db, user, run_id, "design")
+    await drain(runner, run_id)
+    await approve_gate(db, user, run_id, "code")
+    await drain(runner, run_id)

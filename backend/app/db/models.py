@@ -558,3 +558,70 @@ class GapEvidence(Base):
     evidence_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     owner_id: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
+
+
+# ----------------------------------------------------------------------------- Phase 6: experiments
+
+
+class Experiment(Base):
+    __tablename__ = "experiments"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=FetchedValue())
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    owner_id: Mapped[str] = mapped_column(Text)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    gap_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default="pending_approval")
+    content: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    rules_passed: Mapped[bool] = mapped_column()
+    revision_feedback: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class ExperimentCode(Base):
+    __tablename__ = "experiment_code"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=FetchedValue())
+    experiment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    owner_id: Mapped[str] = mapped_column(Text)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, server_default="pending_approval")
+    files: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    entrypoint: Mapped[str] = mapped_column(Text)
+    notes: Mapped[str] = mapped_column(Text, server_default="")
+    kb_citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    static_checks: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    attempts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default="[]")
+    ready: Mapped[bool] = mapped_column()
+    revision_feedback: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Execution(Base):
+    __tablename__ = "executions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=FetchedValue())
+    code_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    owner_id: Mapped[str] = mapped_column(Text)
+    run_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    kind: Mapped[str] = mapped_column(Text)
+    attempt: Mapped[int] = mapped_column(Integer, server_default="1")
+    status: Mapped[str] = mapped_column(Text)
+    exit_code: Mapped[int | None] = mapped_column(Integer)
+    stdout_tail: Mapped[str] = mapped_column(Text, server_default="")
+    stderr_tail: Mapped[str] = mapped_column(Text, server_default="")
+    results: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    problems: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    sandbox_id: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str] = mapped_column(Text)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    timeout_s: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

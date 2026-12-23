@@ -11,6 +11,7 @@ import {
 import {
   api,
   kbApi,
+  experimentsApi,
   gapsApi,
   literatureApi,
   workflowApi,
@@ -295,6 +296,8 @@ function useInvalidateWorkflow() {
     void qc.invalidateQueries({ queryKey: ["run"] });
     void qc.invalidateQueries({ queryKey: ["plan"] });
     void qc.invalidateQueries({ queryKey: ["gap-set"] });
+    void qc.invalidateQueries({ queryKey: ["experiment"] });
+    void qc.invalidateQueries({ queryKey: ["experiment-code"] });
     void qc.invalidateQueries({ queryKey: queryKeys.summary });
     void qc.invalidateQueries({ queryKey: queryKeys.activity });
     void qc.invalidateQueries({ queryKey: ["projects"] });
@@ -406,5 +409,36 @@ export function useGapSetDetail(gapSetId: string | null) {
     queryKey: ["gap-set", gapSetId],
     queryFn: () => gapsApi.detail(getToken, gapSetId as string),
     enabled: ready && Boolean(gapSetId),
+  });
+}
+
+// ----------------------------------------------------------------------------- experiments (Phase 6)
+
+export function useExperiments(projectId: string, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["project", projectId, "experiments"],
+    queryFn: () => experimentsApi.list(getToken, projectId),
+    enabled: ready && Boolean(projectId),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function useExperimentDetail(id: string | null, poll = false) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["experiment", id],
+    queryFn: () => experimentsApi.detail(getToken, id as string),
+    enabled: ready && Boolean(id),
+    refetchInterval: poll ? 3000 : false,
+  });
+}
+
+export function useCodeDetail(id: string | null) {
+  const { getToken, ready } = useToken();
+  return useQuery({
+    queryKey: ["experiment-code", id],
+    queryFn: () => experimentsApi.code(getToken, id as string),
+    enabled: ready && Boolean(id),
   });
 }

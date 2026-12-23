@@ -8,9 +8,11 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const decideMutate = vi.fn();
 const startMutate = vi.fn();
 let plans: ReturnType<typeof makePlan>[] = [];
+let experiments: { id: string; status: string; run_id: string }[] = [];
 vi.mock("@/lib/queries", () => ({
   useDecide: () => ({ mutate: decideMutate, isPending: false }),
   useProjectPlans: () => ({ data: plans }),
+  useExperiments: () => ({ data: experiments }),
   useStartRun: () => ({ mutate: startMutate, isPending: false }),
   useCancelRun: () => ({ mutate: vi.fn(), isPending: false }),
   useCapabilities: () => ({ isPending: false, data: { agents_enabled: true, agent_model: "x", kb_answers_enabled: true } }),
@@ -128,7 +130,8 @@ describe("RunControl after a synthesis", () => {
     render(<RunControl project={project} runs={[run()]} loading={false} />);
     await user.click(screen.getByRole("button", { name: /Continue: gap identification/ }));
     expect(startMutate.mock.calls[0][0]).toBe("gaps");
-    await user.click(screen.getByRole("button", { name: /Redo literature review/ }));
+    await user.click(screen.getByRole("button", { name: /Redo an earlier stage/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Redo literature review" }));
     expect(startMutate.mock.calls[1][0]).toBe("literature");
   });
 
@@ -136,5 +139,40 @@ describe("RunControl after a synthesis", () => {
     plans = [makePlan({ status: "approved", run_id: "run-1" })];
     render(<RunControl project={project} runs={[run({ status: "waiting_approval", current_stage: "gaps" })]} loading={false} />);
     expect(screen.getByRole("link", { name: /Research gaps are ready/ })).toHaveAttribute("href", `/projects/${project.id}/gaps`);
+  });
+});
+
+
+describe("next step after a selected gap and an approved design", () => {
+  const project = makeProject({ status: "paused" });
+  const run = (o: Partial<Run> = {}): Run => ({
+    id: "run-1", project_id: project.id, status: "completed", current_stage: "coding", completed_through: "coding",
+    question_version: project.research_question!.version, seed: 1, config: {}, error: null, started_at: null,
+    finished_at: null, created_at: new Date().toISOString(), ...o,
+  });
+
+  it("re-runs code from the approved design and offers every earlier stage to redo", async () => {
+    plans = [makePlan({ status: "approved", run_id: "run-1" })];
+    experiments = [{ id: "e1", status: "approved", run_id: "run-1" }];
+    const user = userEvent.setup();
+    render(<RunControl project={project} runs={[run()]} loading={false} />);
+    expect(screen.getByRole("link", { name: "See the results" })).toHaveAttribute("href", `/projects/${project.id}/experiment`);
+    await user.click(screen.getByRole("button", { name: /Re-run code & experiment/ }));
+    expect(startMutate.mock.calls[0][0]).toBe("coding");
+    await user.click(screen.getByRole("button", { name: /Redo an earlier stage/ }));
+    const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
+    expect(items).toEqual(["Redo experiment design", "Redo gap identification", "Redo literature review", "Re-plan"]);
+  });
+
+  it("points at the experiment tab while the design waits for approval", () => {
+    plans = [makePlan({ status: "approved", run_id: "run-1" })];
+    render(
+      <RunControl
+        project={project}
+        runs={[run({ status: "waiting_approval", current_stage: "experiment_design", completed_through: "gaps" })]}
+        loading={false}
+      />,
+    );
+    expect(screen.getByRole("link", { name: /experiment design is ready/ })).toHaveAttribute("href", `/projects/${project.id}/experiment`);
   });
 });

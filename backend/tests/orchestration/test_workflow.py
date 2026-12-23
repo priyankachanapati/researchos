@@ -25,7 +25,16 @@ from app.orchestration import jobs
 from app.orchestration.service import WorkflowError, cancel_run, decide, start_run
 from app.symbolic.engine import default_engine
 
-from .conftest import OPTS, FakeLLM, broken_plan, drain, make_user_project, select_first_gap, valid_plan
+from .conftest import (
+    OPTS,
+    FakeLLM,
+    broken_plan,
+    drain,
+    finish_experiment,
+    make_user_project,
+    select_first_gap,
+    valid_plan,
+)
 
 pytestmark = pytest.mark.db
 RULES = default_engine()
@@ -98,13 +107,16 @@ async def test_full_approval_flow(database: Database, make_runner, user_project)
         assert events[-2:] == ["gaps.created", "approval.requested"]
         await select_first_gap(database, user, run.id)
         assert await drain(runner, run.id) == 1
+        r, _, approvals, events, _ = await _state(database, user, run.id)
+        assert r.status == "waiting_approval" and r.current_stage == "experiment_design"
+        assert r.completed_through == "gaps" and events[-2:] == ["design.created", "approval.requested"]
+        await finish_experiment(database, user, runner, run.id)
         r, _, approvals, events, project = await _state(database, user, run.id)
-        assert r.status == "completed" and r.completed_through == "gaps" and r.finished_at
-        assert [a.gate for a in approvals] == ["plan", "gap"] and approvals[
-            1
-        ].status == ApprovalStatus.approved
-        assert events[-1] == "run.completed"
-        assert project.status == "paused" and project.current_stage == "gaps"
+        assert r.status == "completed" and r.completed_through == "coding" and r.finished_at
+        assert [a.gate for a in approvals] == ["plan", "gap", "design", "code"]
+        assert all(a.status == ApprovalStatus.approved for a in approvals)
+        assert events[-2:] == ["execution.finished", "run.completed"]
+        assert project.status == "paused" and project.current_stage == "coding"
 
 
 async def test_symbolic_repair_loop(database: Database, make_runner, user_project) -> None:  # type: ignore[no-untyped-def]

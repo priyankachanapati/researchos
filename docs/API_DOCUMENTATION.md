@@ -108,3 +108,14 @@ All owner-scoped; another user's ids return 404.
 | GET | `/v1/projects/{id}/gap-sets` | Gap-set versions, newest first |
 | GET | `/v1/gap-sets/{id}` | `{gap_set, gaps[{gap_type, proposed_type, type_reason, recency, novelty_search, addressed_by, evidence[{role, author_stated, quote, paper_ref, …}], evaluations[]}], evaluations[] (gap-set rules), approval}` |
 | POST | `/v1/approvals/{id}/decision` | For the gap gate: `{"decision": "approve", "selected_gap_id": "…"}` (GAPSEL-001: missing or foreign gap → 422), or `request_revision` with feedback, or `reject`. `edited_plan` is rejected for this gate |
+
+## Experiments (Phase 6)
+
+| Method | Path | Response / notes |
+|---|---|---|
+| GET | `/v1/system/capabilities` | now also `sandbox_enabled` (E2B key configured) |
+| POST | `/v1/projects/{id}/runs` | `start_from` also `"design"` (needs a selected gap) and `"coding"` (needs an approved design); `auto` picks the furthest |
+| GET | `/v1/projects/{id}/experiments` | Design versions, newest first |
+| GET | `/v1/experiments/{id}` | `{experiment, gap_title, evaluations (DES-*), approval, code[] (versions), latest_execution}` |
+| GET | `/v1/experiment-code/{id}` | `{code (files, citations, attempts, ready), evaluations (CODE-*), approval, executions[]}` |
+| POST | `/v1/approvals/{id}/decision` | Design gate: approve blocked by APPROVAL-001 while DES errors fail. Code gate: approve blocked by CODEGATE-001 unless the code is ready |

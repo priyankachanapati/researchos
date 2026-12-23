@@ -154,8 +154,8 @@ async def test_gap_identification_end_to_end(database: Database, make_runner, us
         run = await s.get(WorkflowRun, run_id)
         project = await s.get(Project, project_id)
     assert sets[0].status == "selected" and sets[0].selected_gap_id == chosen
-    assert run is not None and run.status == "completed" and run.completed_through == "gaps"
-    assert project is not None and project.current_stage == "gaps"
+    assert run is not None and run.status == "waiting_approval" and run.completed_through == "gaps"
+    assert project is not None and project.current_stage == "experiment_design"  # next: design gate
 
 
 async def test_search_finding_addressing_work_blocks_strong_labels(
@@ -267,8 +267,14 @@ async def test_start_from_synthesis_and_privacy(database: Database, make_runner,
     await drain(runner, run_id)
     await cm.__aexit__(None, None, None)
 
+    from app.orchestration.service import cancel_run
+
+    await cancel_run(database, user, run_id)  # leave the pending design gate
     llm = FakeLLM([valid_plan()])
-    run = await start_run(database, user, project_id, OPTS)  # auto → gaps
+    auto = await start_run(database, user, project_id, OPTS)  # auto → design (a gap is selected)
+    assert auto.config["start_from"] == "design" and auto.config["selected_gap_id"]
+    await cancel_run(database, user, auto.id)
+    run = await start_run(database, user, project_id, OPTS, "gaps")  # explicit redo of gaps
     assert run.config["start_from"] == "gaps" and run.config["synthesis_id"]
     async with make_runner(llm) as runner2:
         await drain(runner2, run.id)

@@ -7,9 +7,11 @@ import type { ProjectPaper, Run, SynthesisClaim } from "@/lib/api";
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const startMutate = vi.fn();
 let plans: ReturnType<typeof makePlan>[] = [];
+let experiments: { id: string; status: string; run_id: string }[] = [];
 vi.mock("@/lib/queries", () => ({
   usePaperAbstract: () => ({ isPending: false, data: { abstract: "An abstract about fusion." } }),
   useProjectPlans: () => ({ data: plans }),
+  useExperiments: () => ({ data: experiments }),
   useStartRun: () => ({ mutate: startMutate, isPending: false }),
   useCancelRun: () => ({ mutate: vi.fn(), isPending: false }),
   useCapabilities: () => ({ isPending: false, data: { agents_enabled: true, agent_model: "groq/x", kb_answers_enabled: true } }),
@@ -148,7 +150,8 @@ describe("RunControl continuing from an approved plan", () => {
     render(<RunControl project={project} runs={[run()]} loading={false} />);
     await user.click(screen.getByRole("button", { name: /Continue: literature review/ }));
     expect(startMutate.mock.calls[0][0]).toBe("literature");
-    await user.click(screen.getByRole("button", { name: /Re-plan/ }));
+    await user.click(screen.getByRole("button", { name: /Redo an earlier stage/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Re-plan" }));
     expect(startMutate.mock.calls[1][0]).toBe("planning");
   });
 
@@ -165,6 +168,6 @@ describe("RunControl continuing from an approved plan", () => {
     plans = [makePlan({ status: "approved", run_id: "run-1" })];
     render(<RunControl project={project} runs={[run({ completed_through: "synthesis" })]} loading={false} />);
     expect(screen.getByRole("link", { name: "Read the synthesis" })).toHaveAttribute("href", `/projects/${project.id}/synthesis`);
-    expect(screen.getByRole("button", { name: /Redo literature review/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Continue: gap identification/ })).toBeInTheDocument();
   });
 });

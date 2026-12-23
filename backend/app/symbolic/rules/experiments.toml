@@ -1,0 +1,172 @@
+# Symbolic rules for experiment designs and generated code (approved architecture §3, §11, §13).
+
+[[rule]]
+id = "DES-001"
+version = 1
+applies_to = "experiment_design"
+severity = "error"
+title = "Control, treatment and baseline"
+description = "A control condition, at least one treatment and a named baseline; condition names are unique short identifiers."
+rationale = "Without a control and baseline no effect can be attributed to the treatment."
+check = "design_has_control_and_baseline"
+
+[[rule]]
+id = "DES-002"
+version = 1
+applies_to = "experiment_design"
+severity = "error"
+title = "Metrics are defined and computable offline"
+description = "Every dependent variable names a defined metric, and no metric needs an LLM, a human or the network."
+rationale = "The sandbox has no network and no model access; unmeasurable metrics would make results fabricated."
+check = "design_metrics_offline"
+
+[[rule]]
+id = "DES-003"
+version = 1
+applies_to = "experiment_design"
+severity = "error"
+title = "Hypotheses use defined variables"
+description = "Each hypothesis names a defined independent and dependent variable."
+rationale = "A hypothesis about undefined quantities cannot be tested."
+check = "design_hypotheses_reference_variables"
+
+[[rule]]
+id = "DES-004"
+version = 1
+applies_to = "experiment_design"
+severity = "error"
+title = "Datasets are available and licensed"
+description = "Every dataset comes from the platform's offline catalogue, each with a known licence."
+rationale = "Data that cannot be obtained offline or legally makes the experiment unrunnable."
+check = "design_datasets_available"
+
+[[rule]]
+id = "DES-005"
+version = 1
+applies_to = "experiment_design"
+severity = "error"
+title = "Budget fits the sandbox"
+description = "The time budget is within the sandbox limit and seeds are given."
+rationale = "Runs beyond the limit are killed and produce no results."
+check = "design_budget_fits"
+
+[[rule]]
+id = "DES-006"
+version = 1
+applies_to = "experiment_design"
+severity = "warning"
+title = "Several seeds"
+description = "At least three seeds."
+rationale = "Variance across seeds shows whether differences are robust."
+check = "design_enough_seeds"
+params = { min_seeds = 3 }
+
+[[rule]]
+id = "DES-007"
+version = 1
+applies_to = "experiment_design"
+severity = "warning"
+title = "Statistical test named"
+description = "The test used to compare conditions is named."
+rationale = "Phase 7 cannot claim significance without a pre-declared test."
+check = "design_names_test"
+
+[[rule]]
+id = "CODE-001"
+version = 1
+applies_to = "experiment_code"
+severity = "error"
+title = "Code parses"
+description = "All files parse and the entrypoint exists."
+rationale = "Code that does not parse cannot run."
+check = "code_parses"
+
+[[rule]]
+id = "CODE-002"
+version = 1
+applies_to = "experiment_code"
+severity = "error"
+title = "No forbidden operations"
+description = "No networking, process spawning, dynamic code evaluation, deletion of directory trees or permission changes."
+rationale = "Defence in depth behind the sandbox's isolation."
+check = "code_no_forbidden"
+
+[[rule]]
+id = "CODE-003"
+version = 1
+applies_to = "experiment_code"
+severity = "error"
+title = "Only installed packages"
+description = "Only the standard library and the preinstalled scientific stack are imported."
+rationale = "The sandbox has no network, so nothing else can be installed."
+check = "code_known_packages"
+
+[[rule]]
+id = "CODE-004"
+version = 1
+applies_to = "experiment_code"
+severity = "error"
+title = "Files stay in the working directory"
+description = "No absolute paths outside the working directory."
+rationale = "Experiments must not read or write elsewhere in the sandbox."
+check = "code_paths_contained"
+
+[[rule]]
+id = "CODE-005"
+version = 1
+applies_to = "experiment_code"
+severity = "error"
+title = "Seeds are set"
+description = "Random seeds are set."
+rationale = "Reproducibility (same seed, same result)."
+check = "code_sets_seeds"
+
+[[rule]]
+id = "CODE-006"
+version = 1
+applies_to = "experiment_code"
+severity = "error"
+title = "Writes results.json"
+description = "The code writes results.json."
+rationale = "Results must reach the platform in the contracted format."
+check = "code_writes_results"
+
+[[rule]]
+id = "CODE-007"
+version = 1
+applies_to = "experiment_code"
+severity = "warning"
+title = "Supports smoke mode"
+description = "The code reads SMOKE to run a quick version."
+rationale = "The smoke test should be fast and cheap."
+check = "code_supports_smoke"
+
+[[rule]]
+id = "CODE-008"
+version = 1
+applies_to = "experiment_code"
+severity = "warning"
+title = "Grounded in documentation"
+description = "At least one documentation citation is verified against the knowledge base."
+rationale = "API usage backed by official documentation is less likely to be wrong."
+check = "code_kb_grounded"
+
+[[rule]]
+id = "CODE-009"
+version = 1
+applies_to = "code_execution"
+severity = "error"
+title = "Smoke run succeeds"
+description = "The smoke run in the sandbox finishes and its results.json matches the design (conditions, metrics, finite numbers)."
+rationale = "Only code that demonstrably runs is offered for approval."
+check = "smoke_run_succeeded"
+
+[[rule]]
+id = "CODEGATE-001"
+version = 1
+applies_to = "approval_decision"
+severity = "error"
+title = "Only passing code can be approved"
+description = "Approving code requires passed static checks and a successful smoke run."
+rationale = "Prevents executing code that is known to fail or violate the rules."
+check = "code_ready_for_approval"

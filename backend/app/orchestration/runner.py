@@ -17,6 +17,7 @@ from app.db.models import Job, ProjectStatus, RunStatus
 from app.db.session import Database
 from app.llm.client import LLMCallError, LLMNotConfiguredError, StructuredLLM
 from app.orchestration import jobs, store
+from app.orchestration.experiment_stage import ExperimentToolkit
 from app.orchestration.graph import ENGINE, Deps, build_graph
 from app.orchestration.literature_stage import LiteratureToolkit
 from app.orchestration.store import RunRef
@@ -56,10 +57,17 @@ class WorkflowRunner:
         llm: StructuredLLM | None,
         rules: RuleEngine | None = None,
         literature: LiteratureToolkit | None = None,
+        experiments: ExperimentToolkit | None = None,
     ) -> AsyncIterator["WorkflowRunner"]:
         async with AsyncPostgresSaver.from_conn_string(checkpoint_url) as saver:
             await saver.setup()
-            deps = Deps(db=db, llm=llm, rules=rules or default_engine(), literature=literature)
+            deps = Deps(
+                db=db,
+                llm=llm,
+                rules=rules or default_engine(),
+                literature=literature,
+                experiments=experiments,
+            )
             graph = build_graph(deps).compile(checkpointer=saver)
             yield cls(db, graph)
 
@@ -93,6 +101,8 @@ class WorkflowRunner:
                     "start_from": job.payload.get("start_from", "planning"),
                     "approved_plan_id": job.payload.get("approved_plan_id"),
                     "synthesis_id": job.payload.get("synthesis_id"),
+                    "selected_gap_id": job.payload.get("selected_gap_id"),
+                    "experiment_id": job.payload.get("experiment_id"),
                 }
             )
         elif job.kind == "run.resume":

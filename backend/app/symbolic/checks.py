@@ -480,6 +480,199 @@ def gap_selection_valid(target: Any, ctx: Mapping[str, Any], params: Mapping[str
     return CheckResult(True, "A gap from this set was selected.")
 
 
+# ----------------------------------------------------------------------------- experiment design
+# target: app.agents.design.ExperimentDesign; ctx: {"max_minutes"}
+
+_NOT_OFFLINE = re.compile(
+    r"\b(llm|gpt|claude|gemini|groq|openai|chatbot|judge model|llm[- ]as[- ]a[- ]judge"
+    r"|human (annotat|rat|judg|evaluat)"
+    r"|crowd|api call|internet|download)",
+    re.I,
+)
+
+
+def design_has_control_and_baseline(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    problems = []
+    if not d.control.name:
+        problems.append("no control condition")
+    if not d.treatments:
+        problems.append("no treatment condition")
+    if not d.baselines:
+        problems.append("no baseline named")
+    names = [d.control.name] + [t.name for t in d.treatments]
+    if len(set(names)) != len(names):
+        problems.append("condition names are not unique")
+    if any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9_\-]{0,40}", n) for n in names):
+        problems.append("condition names must be short identifiers (letters, digits, _ or -)")
+    if problems:
+        return CheckResult(False, "Design structure: " + "; ".join(problems) + ".", {"problems": problems})
+    return CheckResult(
+        True, f"Control {d.control.name!r} vs {len(d.treatments)} treatment(s); baselines named."
+    )
+
+
+def design_metrics_offline(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    names = {m.name for m in d.metrics}
+    problems = [
+        f"{dv.name} → undefined metric {dv.metric!r}"
+        for dv in d.dependent_variables
+        if dv.metric not in names
+    ]
+    online = [m.name for m in d.metrics if _NOT_OFFLINE.search(m.definition)]
+    if not d.metrics:
+        problems.append("no metric defined")
+    if online:
+        problems.append(f"metric(s) {', '.join(online)} need an LLM, a human or the network")
+    if problems:
+        return CheckResult(False, "Metrics: " + "; ".join(problems) + ".", {"problems": problems})
+    return CheckResult(True, f"{len(d.metrics)} metric(s), all defined and computable from the data alone.")
+
+
+def design_hypotheses_reference_variables(
+    d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]
+) -> CheckResult:
+    ivs = {v.name for v in d.independent_variables}
+    dvs = {v.name for v in d.dependent_variables}
+    bad = [h.id for h in d.hypotheses if h.independent_variable not in ivs or h.dependent_variable not in dvs]
+    if not d.hypotheses:
+        return CheckResult(False, "No hypothesis is stated.")
+    if bad:
+        return CheckResult(
+            False, f"Hypothesis(es) {', '.join(bad)} use variables that are not defined.", {"hypotheses": bad}
+        )
+    return CheckResult(True, f"All {len(d.hypotheses)} hypotheses use defined variables.")
+
+
+def design_datasets_available(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    from app.experiments.datasets import CATALOGUE
+
+    unknown = [x.dataset_id for x in d.datasets if x.dataset_id not in CATALOGUE]
+    if not d.datasets:
+        return CheckResult(False, "No dataset is named.")
+    if unknown:
+        return CheckResult(
+            False,
+            f"Dataset(s) {', '.join(unknown)} are not available offline; use the catalogue "
+            f"({', '.join(CATALOGUE)}).",
+            {"unknown": unknown},
+        )
+    return CheckResult(
+        True, f"Datasets available and licensed: {', '.join(x.dataset_id for x in d.datasets)}."
+    )
+
+
+def design_budget_fits(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    limit = int(ctx.get("max_minutes", 10))
+    problems = []
+    if d.budget.max_minutes > limit or d.budget.max_minutes < 1:
+        problems.append(f"time budget {d.budget.max_minutes} min outside 1–{limit} min")
+    if not d.budget.seeds:
+        problems.append("no seeds")
+    if problems:
+        return CheckResult(False, "Budget: " + "; ".join(problems) + ".", {"problems": problems})
+    return CheckResult(True, f"{d.budget.max_minutes} min within the {limit}-min sandbox limit.")
+
+
+def design_enough_seeds(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    need = int(params.get("min_seeds", 3))
+    n = len(set(d.budget.seeds))
+    if n < need:
+        return CheckResult(False, f"{n} seed(s); at least {need} make variance visible.")
+    return CheckResult(True, f"{n} seeds.")
+
+
+def design_names_test(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if len(d.statistical_test.strip()) < 5:
+        return CheckResult(False, "No statistical test is named.")
+    return CheckResult(True, f"Statistical test: {d.statistical_test[:120]}")
+
+
+# ----------------------------------------------------------------------------- experiment code
+# target: app.experiments.static_checks.StaticReport; ctx: {"kb_verified": int}
+
+
+def code_parses(r: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not r.entrypoint_present:
+        return CheckResult(False, "The entrypoint file is missing.")
+    if r.syntax_errors:
+        return CheckResult(
+            False, "Syntax errors: " + "; ".join(r.syntax_errors[:5]), {"errors": r.syntax_errors}
+        )
+    return CheckResult(True, "All files parse and the entrypoint exists.")
+
+
+def code_no_forbidden(r: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if r.forbidden:
+        return CheckResult(False, "Forbidden: " + "; ".join(r.forbidden[:6]), {"findings": r.forbidden})
+    return CheckResult(True, "No networking, process, dynamic-code or destructive operations.")
+
+
+def code_known_packages(r: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if r.unknown_imports:
+        return CheckResult(
+            False,
+            "Packages not installed in the sandbox: " + "; ".join(r.unknown_imports[:6]),
+            {"imports": r.unknown_imports},
+        )
+    return CheckResult(True, "Only the standard library and the preinstalled scientific stack are imported.")
+
+
+def code_paths_contained(r: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if r.absolute_paths:
+        return CheckResult(
+            False, "Absolute paths outside the working directory: " + "; ".join(r.absolute_paths[:5])
+        )
+    return CheckResult(True, "File access stays in the working directory.")
+
+
+def code_sets_seeds(r: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not r.seeds_set:
+        return CheckResult(False, "No random seed is set (random.seed, numpy seeding or random_state).")
+    return CheckResult(True, "Random seeds are set.")
+
+
+def code_writes_results(r: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not r.writes_results:
+        return CheckResult(False, "The code never writes results.json.")
+    return CheckResult(True, "Writes results.json.")
+
+
+def code_supports_smoke(r: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if not r.reads_smoke:
+        return CheckResult(False, "The code does not read SMOKE, so the smoke test runs the full experiment.")
+    return CheckResult(True, "Supports the quick SMOKE mode.")
+
+
+def code_kb_grounded(r: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    verified = int(ctx.get("kb_verified", 0))
+    total = int(ctx.get("kb_total", 0))
+    if verified == 0:
+        return CheckResult(False, f"No verified documentation citation ({total} given).", {"total": total})
+    return CheckResult(
+        True, f"{verified} of {total} documentation citations verified.", {"verified": verified}
+    )
+
+
+def smoke_run_succeeded(target: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    status = ctx.get("status")
+    problems = list(ctx.get("problems") or [])
+    if status != "succeeded":
+        return CheckResult(
+            False, f"Smoke run {status}: " + ("; ".join(problems[:4]) or "see stderr"), {"problems": problems}
+        )
+    return CheckResult(True, "The smoke run finished and results.json matches the design.")
+
+
+def code_ready_for_approval(target: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
+    if ctx.get("gate") != "code" or ctx.get("decision") != "approve":
+        return CheckResult(True, "Not a code approval.")
+    if not ctx.get("code_ready"):
+        return CheckResult(
+            False, "This code has not passed its static checks and smoke run; request a revision instead."
+        )
+    return CheckResult(True, "Code passed static checks and the smoke run.")
+
+
 CHECKS: dict[str, CheckFn] = {
     "objectives_covered_by_stages": objectives_covered_by_stages,
     "objective_references_valid": objective_references_valid,
@@ -508,4 +701,21 @@ CHECKS: dict[str, CheckFn] = {
     "no_prior_work_requirements": no_prior_work_requirements,
     "gap_evidence_recent": gap_evidence_recent,
     "gap_selection_valid": gap_selection_valid,
+    "design_has_control_and_baseline": design_has_control_and_baseline,
+    "design_metrics_offline": design_metrics_offline,
+    "design_hypotheses_reference_variables": design_hypotheses_reference_variables,
+    "design_datasets_available": design_datasets_available,
+    "design_budget_fits": design_budget_fits,
+    "design_enough_seeds": design_enough_seeds,
+    "design_names_test": design_names_test,
+    "code_parses": code_parses,
+    "code_no_forbidden": code_no_forbidden,
+    "code_known_packages": code_known_packages,
+    "code_paths_contained": code_paths_contained,
+    "code_sets_seeds": code_sets_seeds,
+    "code_writes_results": code_writes_results,
+    "code_supports_smoke": code_supports_smoke,
+    "code_kb_grounded": code_kb_grounded,
+    "smoke_run_succeeded": smoke_run_succeeded,
+    "code_ready_for_approval": code_ready_for_approval,
 }

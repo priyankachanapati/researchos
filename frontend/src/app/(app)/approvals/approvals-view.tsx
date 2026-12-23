@@ -21,6 +21,8 @@ const GATE_LABEL: Record<Approval["gate"], string> = {
   report: "Final report",
 };
 
+const GATE_PAGE: Partial<Record<Approval["gate"], string>> = { plan: "plan", gap: "gaps", design: "experiment", code: "experiment" };
+
 const STATUS_LABEL: Record<Approval["status"], string> = {
   pending: "Pending",
   approved: "Approved",
@@ -103,7 +105,7 @@ function ApprovalRow({ approval: a }: { approval: Approval }) {
   return (
     <Card className="py-0 transition-colors hover:bg-accent/40">
       <CardContent className="p-0">
-        <Link href={`/projects/${a.project_id}/${a.gate === "gap" ? "gaps" : "plan"}`} className="flex items-center gap-4 p-4">
+        <Link href={`/projects/${a.project_id}/${GATE_PAGE[a.gate] ?? "plan"}`} className="flex items-center gap-4 p-4">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">{GATE_LABEL[a.gate]}</span>

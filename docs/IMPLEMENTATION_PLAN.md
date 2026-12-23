@@ -11,7 +11,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 3. Orchestration core | Job queue + worker, LangGraph, checkpoints, agent events (polled), approvals, rule engine, LLM metering, Planning agent | ✅ 2026-12-23 (live-verified with Groq + Gemini) |
 | 4. Literature & synthesis | Scholarly APIs, PDF pipeline, literature evidence index, Literature + Synthesis agents | ✅ 2026-12-23 (live-verified) |
 | 5. Gap identification | Gap agent, search-bounded novelty checks, taxonomy rules, gap selection | ✅ 2026-12-23 (live-verified) |
-| 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ⏳ |
+| 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | 🟡 2026-12-23 (built and tested; live E2B run pending a key) |
 | 7. Results analysis | Statistics, charts, number-matching rule | ⏳ |
 | 8. Report | Report agent, deterministic references, PDF/DOCX export | ⏳ |
 | 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | ⏳ |
@@ -154,3 +154,21 @@ Supabase Storage for PDFs (PDFs are not stored at all).
 
 **Verification:** backend 189 tests, frontend 64; lint, strict types and build pass. Live: see
 DEVELOPMENT_LOG.md.
+
+## Phase 6 — Experiment design, coding and sandboxed execution (🟡 built and tested; live E2B pending)
+
+**Built**
+- Migration `…0600_experiments`: versioned designs, versioned code drafts, sandbox executions.
+- Experiment Design agent (DES-001…007) with an offline dataset catalogue (KB retrieval benchmark with
+  stored embeddings; scikit-learn bundled data) and ◆ design approval.
+- Coding agent grounded in the software KB (verified citations), AST static checks (CODE-001…008), smoke
+  runs in E2B (CODE-009), up to 3 repair attempts, ◆ code approval (configurable, CODEGATE-001).
+- E2B runner: network off, no secrets, hard timeouts, sandbox destroyed; results.json contract validated.
+- Workflow continues from gap selection through design, coding and execution; runs can start from the
+  design or the code.
+- UI: Experiment tab (design, rules, design gate; code files, citations, attempts, checks, sandbox runs,
+  code gate; results table) and a run card with "Continue" plus "Redo an earlier stage".
+
+**Verification:** backend 217 tests (+3 live E2B tests, skipped without a key), frontend 71; lint, strict
+types and build pass. Live: the design stage ran with Groq (see DEVELOPMENT_LOG.md). **Not yet verified
+live:** coding and execution in a real E2B sandbox (needs `E2B_API_KEY`).

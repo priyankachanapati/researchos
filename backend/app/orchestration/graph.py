@@ -28,6 +28,8 @@ from app.db.models import (
     ApprovalGate,
     ApprovalStatus,
     Claim,
+    Experiment,
+    ExperimentCode,
     GapSet,
     ProjectStatus,
     ResearchGap,
@@ -40,6 +42,13 @@ from app.db.models import (
 from app.db.session import Database
 from app.llm.client import LLMNotConfiguredError, StructuredLLM
 from app.orchestration import store
+from app.orchestration.experiment_stage import (
+    ExperimentError,
+    ExperimentToolkit,
+    run_coding,
+    run_design,
+    run_execution,
+)
 from app.orchestration.gaps_stage import run_gaps
 from app.orchestration.literature_stage import LiteratureToolkit, run_literature, run_synthesis
 from app.orchestration.store import RunRef
@@ -53,6 +62,10 @@ LIT_AGENT = "literature-agent"
 SYN_AGENT = "synthesis-agent"
 GAP_STAGE = ResearchStage.gaps
 GAP_AGENT = "gap-agent"
+DESIGN_STAGE = ResearchStage.experiment_design
+CODING_STAGE = ResearchStage.coding
+DESIGN_AGENT = "design-agent"
+CODING_AGENT = "coding-agent"
 
 
 class WorkflowState(TypedDict, total=False):
@@ -68,6 +81,11 @@ class WorkflowState(TypedDict, total=False):
     gap_set_id: str | None
     gap_feedback: str | None
     close_reason: str | None
+    selected_gap_id: str | None
+    experiment_id: str | None
+    design_feedback: str | None
+    code_id: str | None
+    code_feedback: str | None
 
 
 @dataclass
@@ -76,6 +94,7 @@ class Deps:
     llm: StructuredLLM | None
     rules: RuleEngine
     literature: "LiteratureToolkit | None" = None
+    experiments: "ExperimentToolkit | None" = None
 
 
 def _ref(state: WorkflowState) -> RunRef:
@@ -611,49 +630,431 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
                 await store.finish_stage(
                     s, stage_exec.id, StageStatus.succeeded, output_type="gap_set", output_id=set_id
                 )
+            await store.set_run(s, ref.run_id, completed_through=GAP_STAGE)
+            await store.emit(
+                s,
+                ref,
+                agent=ENGINE,
+                type="gap.selected",
+                stage=GAP_STAGE,
+                message=f"Gap selected: {gap.title if gap else selected}. Designing the experiment.",
+                payload={"gap_set_id": str(set_id), "selected_gap_id": str(selected)},
+            )
+        return {"selected_gap_id": str(selected)}
+
+    # ------------------------------------------------------------------ experiments (Phase 6)
+
+    def _require_experiments() -> tuple[StructuredLLM, ExperimentToolkit]:
+        if deps.llm is None:
+            raise LLMNotConfiguredError(
+                "No model credentials are configured (GROQ_API_KEY or GEMINI_API_KEY)."
+            )
+        if deps.experiments is None:
+            raise ValueError("Experiment tools are not configured on this worker.")
+        return deps.llm, deps.experiments
+
+    async def _gate(
+        ref: RunRef,
+        *,
+        gate: ApprovalGate,
+        stage: ResearchStage,
+        target_type: str,
+        target_id: uuid.UUID,
+        version: int,
+        summary: dict[str, Any],
+        waiting: str,
+    ) -> dict[str, Any]:
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            approval, created = await store.get_or_create_approval(
+                s,
+                ref,
+                gate=gate,
+                target_type=target_type,
+                target_id=target_id,
+                target_version=version,
+                summary=summary,
+            )
+            if approval.status == ApprovalStatus.pending:
+                await store.set_run(s, ref.run_id, status=RunStatus.waiting_approval, current_stage=stage)
+            if created:
+                await store.emit(
+                    s,
+                    ref,
+                    agent=ENGINE,
+                    type="approval.requested",
+                    stage=stage,
+                    message=waiting,
+                    payload={"approval_id": str(approval.id), "gate": gate.value},
+                )
+        decision: dict[str, Any] = interrupt({"approval_id": str(approval.id), "gate": gate.value})
+        return decision
+
+    async def _decided(
+        ref: RunRef,
+        stage: ResearchStage,
+        target_id: uuid.UUID,
+        model: Any,
+        decision: dict[str, Any],
+        labels: dict[str, str],
+    ) -> None:
+        kind = decision["decision"]
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            stage_exec = await s.scalar(
+                select(StageExecution).where(StageExecution.output_id == target_id).limit(1)
+            )
+            if kind == "request_revision":
+                await s.execute(update(model).where(model.id == target_id).values(status="superseded"))
+                if stage_exec is not None:
+                    await store.finish_stage(s, stage_exec.id, StageStatus.superseded)
+            elif kind == "reject":
+                await s.execute(update(model).where(model.id == target_id).values(status="rejected"))
+                if stage_exec is not None:
+                    await store.finish_stage(
+                        s, stage_exec.id, StageStatus.failed, error="Rejected by researcher"
+                    )
+            else:
+                await s.execute(update(model).where(model.id == target_id).values(status="approved"))
+                if stage_exec is not None:
+                    await store.finish_stage(s, stage_exec.id, StageStatus.succeeded)
+            await store.emit(
+                s,
+                ref,
+                agent=ENGINE,
+                type="approval.decided",
+                stage=stage,
+                message=labels[kind],
+                payload={"decision": kind, "feedback": decision.get("feedback")},
+            )
+
+    async def design_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        llm, toolkit = _require_experiments()
+        plan, question = await _context(ref, state)
+        feedback = state.get("design_feedback")
+        stage_id = await _begin(
+            ref,
+            DESIGN_STAGE,
+            DESIGN_AGENT,
+            "Revising the experiment design with your feedback" if feedback else "Designing the experiment",
+        )
+
+        async def on_repair(attempt: int, violations: list[Evaluation]) -> None:
+            async with db.system_transaction(actor_type="agent", actor_id=DESIGN_AGENT) as s:
+                await store.emit(
+                    s,
+                    ref,
+                    agent=DESIGN_AGENT,
+                    type="rules.repair",
+                    stage=DESIGN_STAGE,
+                    message=f"Symbolic checks failed ({', '.join(v.rule.id for v in violations)}); "
+                    "repairing the design",
+                    payload={"attempt": attempt, "violations": [v.to_dict() for v in violations]},
+                )
+
+        previous = state.get("experiment_id")
+        try:
+            exp = await run_design(
+                db=db,
+                llm=llm,
+                rules=deps.rules,
+                toolkit=toolkit,
+                ref=ref,
+                stage_id=stage_id,
+                plan=plan,
+                question=question,
+                gap_id=uuid.UUID(str(state["selected_gap_id"])),
+                feedback=feedback,
+                previous_id=uuid.UUID(previous) if previous and feedback else None,
+                on_repair=on_repair,
+            )
+        except Exception as exc:
+            await _fail(ref, stage_id, DESIGN_STAGE, DESIGN_AGENT, exc)
+            raise
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            await store.finish_stage(
+                s, stage_id, StageStatus.waiting_approval, output_type="experiment", output_id=exp.id
+            )
+            failing = await store.failing_rules(s, exp.id)
+            await store.emit(
+                s,
+                ref,
+                agent=DESIGN_AGENT,
+                type="design.created",
+                stage=DESIGN_STAGE,
+                message=f"Experiment design v{exp.version}: {exp.content.get('title', '')[:90]}"
+                + (" · all checks passed" if not failing else f" · {', '.join(failing)} failing"),
+                payload={"experiment_id": str(exp.id), "version": exp.version, "failing_rules": failing},
+            )
+        return {"experiment_id": str(exp.id), "design_feedback": None, "decision": None}
+
+    async def design_review_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        exp_id = uuid.UUID(str(state["experiment_id"]))
+        async with db.system_transaction() as s:
+            exp = await s.get(Experiment, exp_id)
+            assert exp is not None
+            failing = await store.failing_rules(s, exp_id)
+        decision = await _gate(
+            ref,
+            gate=ApprovalGate.design,
+            stage=DESIGN_STAGE,
+            target_type="experiment",
+            target_id=exp_id,
+            version=exp.version,
+            summary={
+                "title": exp.content.get("title"),
+                "conditions": 1 + len(exp.content.get("treatments", [])),
+                "metrics": len(exp.content.get("metrics", [])),
+                "failing_rules": failing,
+            },
+            waiting=f"Waiting for your approval of experiment design v{exp.version}",
+        )
+        await _decided(
+            ref,
+            DESIGN_STAGE,
+            exp_id,
+            Experiment,
+            decision,
+            {
+                "approve": "You approved the experiment design",
+                "reject": "You rejected the experiment design",
+                "request_revision": "You asked for a revised design",
+            },
+        )
+        kind = decision["decision"]
+        if kind == "approve":
+            async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+                await s.execute(
+                    update(Experiment)
+                    .where(
+                        Experiment.project_id == ref.project_id,
+                        Experiment.status == "approved",
+                        Experiment.id != exp_id,
+                    )
+                    .values(status="superseded")
+                )
+                await store.set_run(s, ref.run_id, completed_through=DESIGN_STAGE)
+        return {
+            "decision": decision,
+            "design_feedback": decision.get("feedback") if kind == "request_revision" else None,
+            "close_reason": "design" if kind == "reject" else None,
+        }
+
+    async def coding_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        llm, toolkit = _require_experiments()
+        feedback = state.get("code_feedback")
+        stage_id = await _begin(
+            ref,
+            CODING_STAGE,
+            CODING_AGENT,
+            "Revising the experiment code with your feedback" if feedback else "Writing the experiment code",
+        )
+
+        async def emit(type_: str, message: str, payload: dict[str, Any] | None = None) -> None:
+            async with db.system_transaction(actor_type="agent", actor_id=CODING_AGENT) as s:
+                await store.emit(
+                    s,
+                    ref,
+                    agent=CODING_AGENT,
+                    type=type_,
+                    stage=CODING_STAGE,
+                    message=message,
+                    payload=payload or {},
+                )
+
+        previous = state.get("code_id")
+        try:
+            code = await run_coding(
+                db=db,
+                llm=llm,
+                rules=deps.rules,
+                toolkit=toolkit,
+                ref=ref,
+                stage_id=stage_id,
+                experiment_id=uuid.UUID(str(state["experiment_id"])),
+                emit=emit,
+                feedback=feedback,
+                previous_code_id=uuid.UUID(previous) if previous and feedback else None,
+            )
+        except Exception as exc:
+            await _fail(ref, stage_id, CODING_STAGE, CODING_AGENT, exc)
+            raise
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            await store.finish_stage(
+                s,
+                stage_id,
+                StageStatus.waiting_approval if toolkit.require_code_approval else StageStatus.succeeded,
+                output_type="experiment_code",
+                output_id=code.id,
+            )
+            verified = sum(1 for c in code.kb_citations if c.get("verified"))
+            await store.emit(
+                s,
+                ref,
+                agent=CODING_AGENT,
+                type="code.created",
+                stage=CODING_STAGE,
+                message=f"Code v{code.version}: {len(code.files)} file(s), {verified} verified documentation "
+                "citation(s), " + ("smoke run passed" if code.ready else "did not pass its checks"),
+                payload={"code_id": str(code.id), "ready": code.ready, "attempts": len(code.attempts)},
+            )
+        return {"code_id": str(code.id), "code_feedback": None, "decision": None}
+
+    async def code_review_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        code_id = uuid.UUID(str(state["code_id"]))
+        _llm, toolkit = _require_experiments()
+        async with db.system_transaction() as s:
+            code = await s.get(ExperimentCode, code_id)
+            assert code is not None
+        if not toolkit.require_code_approval:
+            if not code.ready:
+                raise ExperimentError(
+                    "The generated code did not pass its checks; enable code review to revise it."
+                )
+            async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+                await s.execute(
+                    update(ExperimentCode).where(ExperimentCode.id == code_id).values(status="approved")
+                )
+                await store.emit(
+                    s,
+                    ref,
+                    agent=ENGINE,
+                    type="code.auto_approved",
+                    stage=CODING_STAGE,
+                    message="Code approval is switched off: running the code that passed its checks",
+                )
+            return {"decision": {"decision": "approve"}}
+        decision = await _gate(
+            ref,
+            gate=ApprovalGate.code,
+            stage=CODING_STAGE,
+            target_type="experiment_code",
+            target_id=code_id,
+            version=code.version,
+            summary={
+                "title": f"Experiment code v{code.version}",
+                "files": len(code.files),
+                "ready": code.ready,
+                "failing_rules": [
+                    c["rule_id"]
+                    for c in code.static_checks
+                    if not c.get("passed") and c.get("severity") == "error"
+                ],
+            },
+            waiting=f"Waiting for your approval of experiment code v{code.version}",
+        )
+        await _decided(
+            ref,
+            CODING_STAGE,
+            code_id,
+            ExperimentCode,
+            decision,
+            {
+                "approve": "You approved the code",
+                "reject": "You rejected the code",
+                "request_revision": "You asked for revised code",
+            },
+        )
+        kind = decision["decision"]
+        return {
+            "decision": decision,
+            "code_feedback": decision.get("feedback") if kind == "request_revision" else None,
+            "close_reason": "code" if kind == "reject" else None,
+        }
+
+    async def execute_node(state: WorkflowState) -> dict[str, Any]:
+        ref = _ref(state)
+        _llm, toolkit = _require_experiments()
+        code_id = uuid.UUID(str(state["code_id"]))
+        stage_id = await _begin(
+            ref, CODING_STAGE, "sandbox", "Running the experiment in the sandbox (network off)"
+        )
+        try:
+            execution = await run_execution(db=db, toolkit=toolkit, ref=ref, code_id=code_id)
+        except Exception as exc:
+            await _fail(ref, stage_id, CODING_STAGE, "sandbox", exc)
+            raise
+        ok = execution.status == "succeeded"
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
+            await store.finish_stage(
+                s,
+                stage_id,
+                StageStatus.succeeded if ok else StageStatus.failed,
+                output_type="execution",
+                output_id=execution.id,
+                error=None if ok else "; ".join(execution.problems)[:1000],
+            )
+            await store.emit(
+                s,
+                ref,
+                agent="sandbox",
+                type="execution.finished",
+                stage=CODING_STAGE,
+                message=f"Full run {execution.status} in {round((execution.duration_ms or 0) / 1000)} s"
+                + (
+                    f": {len(execution.results.get('conditions', []))} result rows"
+                    if ok and execution.results
+                    else f": {'; '.join(execution.problems)[:200]}"
+                ),
+                payload={"execution_id": str(execution.id), "status": execution.status},
+            )
+        if not ok:
+            raise ExperimentError(
+                f"The experiment run {execution.status}: {'; '.join(execution.problems)[:500]}"
+            )
+        async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
             await store.set_run(
                 s,
                 ref.run_id,
                 status=RunStatus.completed,
-                completed_through=GAP_STAGE,
+                completed_through=CODING_STAGE,
                 finished_at=store.now(),
             )
-            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, GAP_STAGE)
+            await store.set_project_workflow(s, ref.project_id, ProjectStatus.paused, CODING_STAGE)
             await store.emit(
                 s,
                 ref,
                 agent=ENGINE,
                 type="run.completed",
-                stage=GAP_STAGE,
-                message=f"Gap selected: {gap.title if gap else selected}. "
-                "Experiment design arrives in the next phase.",
-                payload={"gap_set_id": str(set_id), "selected_gap_id": str(selected)},
+                stage=CODING_STAGE,
+                message="Experiment executed; results.json is stored. "
+                "Results analysis arrives in the next phase.",
+                payload={"execution_id": str(execution.id)},
             )
         return {}
 
     async def close_node(state: WorkflowState) -> dict[str, Any]:
         ref = _ref(state)
-        gaps = state.get("close_reason") == "gaps"
-        what = "the gaps were" if gaps else "the plan was"
+        reason = state.get("close_reason") or "plan"
+        label = {"plan": "Plan", "gaps": "Gaps", "design": "Experiment design", "code": "Experiment code"}[
+            reason
+        ]
+        stage = {"plan": STAGE, "gaps": GAP_STAGE, "design": DESIGN_STAGE, "code": CODING_STAGE}[reason]
         async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
             run = await store.load_run(s, ref.run_id)
             await store.set_run(
                 s,
                 ref.run_id,
                 status=RunStatus.cancelled,
-                error=("Gaps" if gaps else "Plan") + " rejected by researcher",
+                error=f"{label} rejected by researcher",
                 finished_at=store.now(),
             )
             await store.set_project_workflow(
-                s, ref.project_id, ProjectStatus.paused, run.completed_through if (gaps and run) else None
+                s,
+                ref.project_id,
+                ProjectStatus.paused,
+                run.completed_through if (reason != "plan" and run) else None,
             )
             await store.emit(
                 s,
                 ref,
                 agent=ENGINE,
                 type="run.closed",
-                stage=GAP_STAGE if gaps else STAGE,
-                message=f"Run closed after {what} rejected. Start a new run when ready.",
+                stage=stage,
+                message=f"Run closed after the {label.lower()} was rejected. "
+                "Earlier work is kept; start a new run when ready.",
             )
         return {}
 
@@ -661,9 +1062,17 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
         kind = (state.get("decision") or {}).get("decision")
         return {"approve": "approve_plan", "request_revision": "plan", "reject": "close"}[str(kind)]  # type: ignore[return-value]
 
-    def route_start(state: WorkflowState) -> Literal["plan", "literature", "gaps"]:
+    def route_start(state: WorkflowState) -> Literal["plan", "literature", "gaps", "design", "coding"]:
         start = state.get("start_from")
-        return "gaps" if start == "gaps" else ("literature" if start == "literature" else "plan")
+        return start if start in ("literature", "gaps", "design", "coding") else "plan"  # type: ignore[return-value]
+
+    def route_design(state: WorkflowState) -> Literal["coding", "design", "close"]:
+        kind = (state.get("decision") or {}).get("decision")
+        return {"approve": "coding", "request_revision": "design", "reject": "close"}[str(kind)]  # type: ignore[return-value]
+
+    def route_code(state: WorkflowState) -> Literal["execute", "coding", "close"]:
+        kind = (state.get("decision") or {}).get("decision")
+        return {"approve": "execute", "request_revision": "coding", "reject": "close"}[str(kind)]  # type: ignore[return-value]
 
     def route_gaps(state: WorkflowState) -> Literal["select_gap", "gaps", "close"]:
         kind = (state.get("decision") or {}).get("decision")
@@ -678,8 +1087,17 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     g.add_node("gaps", gaps_node)
     g.add_node("gap_review", gap_review_node)
     g.add_node("select_gap", select_gap_node)
+    g.add_node("design", design_node)
+    g.add_node("design_review", design_review_node)
+    g.add_node("coding", coding_node)
+    g.add_node("code_review", code_review_node)
+    g.add_node("execute", execute_node)
     g.add_node("close", close_node)
-    g.add_conditional_edges(START, route_start, {"plan": "plan", "literature": "literature", "gaps": "gaps"})
+    g.add_conditional_edges(
+        START,
+        route_start,
+        {"plan": "plan", "literature": "literature", "gaps": "gaps", "design": "design", "coding": "coding"},
+    )
     g.add_edge("plan", "review")
     g.add_conditional_edges(
         "review", route, {"approve_plan": "approve_plan", "plan": "plan", "close": "close"}
@@ -691,6 +1109,15 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
     g.add_conditional_edges(
         "gap_review", route_gaps, {"select_gap": "select_gap", "gaps": "gaps", "close": "close"}
     )
-    g.add_edge("select_gap", END)
+    g.add_edge("select_gap", "design")
+    g.add_edge("design", "design_review")
+    g.add_conditional_edges(
+        "design_review", route_design, {"coding": "coding", "design": "design", "close": "close"}
+    )
+    g.add_edge("coding", "code_review")
+    g.add_conditional_edges(
+        "code_review", route_code, {"execute": "execute", "coding": "coding", "close": "close"}
+    )
+    g.add_edge("execute", END)
     g.add_edge("close", END)
     return g

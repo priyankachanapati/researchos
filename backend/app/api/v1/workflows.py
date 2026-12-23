@@ -58,6 +58,7 @@ async def capabilities(request: Request, user: CurrentUser) -> Capabilities:
         agents_enabled=llm is not None,
         agent_model=llm.model if llm else None,
         kb_answers_enabled=request.app.state.kb.generation_enabled,
+        sandbox_enabled=request.app.state.settings.e2b_api_key is not None,
     )
 
 

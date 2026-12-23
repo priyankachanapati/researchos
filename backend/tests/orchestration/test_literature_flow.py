@@ -39,6 +39,7 @@ from .conftest import (
     drain,
     fake_papers,
     fake_toolkit,
+    finish_experiment,
     make_user_project,
     select_first_gap,
     valid_plan,
@@ -66,9 +67,10 @@ async def _approved_run(
         await drain(runner, run.id)
         async with database.user_transaction(user) as s:
             r = await s.get(WorkflowRun, run.id)
-        if r is not None and r.status == "waiting_approval":  # gap selection gate
+        if r is not None and r.status == "waiting_approval":  # gap selection, then design and code gates
             await select_first_gap(database, user, run.id)
             await drain(runner, run.id)
+            await finish_experiment(database, user, runner, run.id)
     return run.id
 
 
@@ -80,7 +82,7 @@ async def test_literature_and_synthesis_end_to_end(database: Database, make_runn
 
     async with database.user_transaction(user) as s:
         run = await s.get(WorkflowRun, run_id)
-        assert run is not None and run.status == "completed" and run.completed_through == "gaps"
+        assert run is not None and run.status == "completed" and run.completed_through == "coding"
         rows = (
             await s.execute(
                 select(ProjectPaper, Paper)
@@ -177,8 +179,8 @@ async def test_continue_from_approved_plan_and_guard(database: Database, make_ru
 
     first = await _approved_run(database, make_runner, user, project_id, FakeLLM([valid_plan()]))
     llm = FakeLLM([valid_plan()])
-    auto = await start_run(database, user, project_id, OPTS)  # auto → furthest stage: gaps
-    assert auto.config["start_from"] == "gaps" and auto.config["synthesis_id"]
+    auto = await start_run(database, user, project_id, OPTS)  # auto → furthest stage: coding
+    assert auto.config["start_from"] == "coding" and auto.config["experiment_id"]
     from app.orchestration.service import cancel_run
 
     await cancel_run(database, user, auto.id)
@@ -188,6 +190,7 @@ async def test_continue_from_approved_plan_and_guard(database: Database, make_ru
         await drain(runner, run.id)
         await select_first_gap(database, user, run.id)
         await drain(runner, run.id)
+        await finish_experiment(database, user, runner, run.id)
     assert "ResearchPlanDraft" not in llm.calls  # no re-planning
     async with database.user_transaction(user) as s:
         r = await s.get(WorkflowRun, run.id)

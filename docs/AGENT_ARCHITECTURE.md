@@ -1,9 +1,9 @@
 # Agent Architecture
 
-**Status: 🟡 Phases 3–5 implemented.** The orchestration core and the **Research Planning**, **Literature
-Analysis**, **Research Synthesis** and **Gap Identification** agents are built, tested and live-verified.
-Experiment Design, Coding, Results Analysis, Report and the Adaptive Research Controller arrive in
-Phases 6–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
+**Status: 🟡 Phases 3–6 implemented.** The orchestration core and the **Research Planning**, **Literature
+Analysis**, **Research Synthesis**, **Gap Identification**, **Experiment Design** and **Coding** agents are
+built and tested; sandboxed execution runs on E2B (live E2B verification pending a key). Results Analysis,
+Report and the Adaptive Research Controller arrive in Phases 7–9 ([IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)).
 
 Approved design: [ARCHITECTURE_PROPOSAL.md](ARCHITECTURE_PROPOSAL.md) §3 (agents), §9 (communication),
 §10 (HITL), §12 (controller), §13 (neuro-symbolic), §14 (energy).
@@ -32,7 +32,8 @@ Browser ──REST──▶ FastAPI (API)                     Worker process (py
 ## Workflow graph (Phases 3–5)
 
 ```
-START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → literature → synthesis → gaps → gap_review ─select─▶ select_gap → END
+START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → literature → synthesis → gaps → gap_review ─select─▶ select_gap
+      → design → design_review ◆ → coding (draft → checks → smoke, ≤ 3 attempts) → code_review ◆ → execute → END
   │                           │ ─revise──▶ plan                                        │     │ ─revise──▶ gaps
   │                           └ ─reject──▶ close → END                                 │     └ ─reject──▶ close → END
   ├─(continue from the approved plan)───────────────────────▶ literature               │
@@ -48,7 +49,10 @@ START ─(new plan)──▶ plan → review ─approve─▶ approve_plan → l
 | `synthesis` | Synthesis stage (below); `completed_through = synthesis`. |
 | `gaps` | Gap stage (below): versioned gap set awaiting selection. |
 | `gap_review` | `interrupt()` at the ◆ gap-selection gate. Revise → new gap set with feedback; reject → close. |
-| `select_gap` | Records the chosen gap (`gap_sets.selected_gap_id`), completes the run (`completed_through = gaps`) and pauses the project until Phase 6 adds experiment design. |
+| `select_gap` | Records the chosen gap (`gap_sets.selected_gap_id`); `completed_through = gaps`. |
+| `design` / `design_review` | Experiment design and its ◆ gate (revise → new version with feedback; reject → close). |
+| `coding` / `code_review` | Code with checks, smoke runs and repairs, then the ◆ code gate (optional). |
+| `execute` | Full sandbox run; completes the run (`completed_through = coding`) until Phase 7 adds results analysis. |
 | `close` | Rejection: cancels the run and pauses the project. |
 
 `POST /v1/projects/{id}/runs` with `start_from: "auto"` (default) continues from the furthest completed
@@ -141,6 +145,41 @@ claim keeps the type the model proposed (`claims.proposed_type`).
 6. **◆ Gap selection:** the researcher selects exactly one gap (GAPSEL-001, enforced in the API), asks for
    different gaps with feedback, or rejects them.
 
+## Experiment Design agent (`app/agents/design.py`)
+
+Input: the selected gap with its verified evidence, the plan's sub-questions, the offline dataset catalogue
+and the sandbox constraints. Output: hypotheses (H0/H1 tied to named variables), independent and
+dependent variables, a control and treatments with short identifiers, baselines, datasets (catalogue ids),
+metrics computable from the data, methodology, statistical test, budget (minutes, seeds), threats to
+validity and an explicit statement of what the experiment cannot measure about the gap. DES-001…007
+drive up to two repair rounds; ◆ design approval is blocked while blocking rules fail (APPROVAL-001).
+
+**Offline datasets** (`app/experiments/datasets.py`): `researchos-kb-retrieval` exports the knowledge
+base's 7.7k chunks with their stored bge-small embeddings and the 77 labelled questions with query
+embeddings (a retrieval benchmark needing no model download); `sklearn-bundled` covers scikit-learn's
+bundled toy datasets. Exports are cached by corpus state.
+
+## Coding agent and sandbox (`app/agents/coding.py`, `app/orchestration/experiment_stage.py`)
+
+1. **Draft:** code for the approved design, given dataset schemas, the results contract
+   (`results.json`: conditions × seeds × metrics) and up to 10 passages retrieved from the software KB
+   (labelled K1…Kn), with verbatim-quote citations that are checked against the passages.
+2. **Static checks** (AST, `app/experiments/static_checks.py`, CODE-001…008): parses; no networking,
+   process, threading or dynamic-code modules/calls, no `shutil.rmtree`/permission changes; only the
+   standard library plus numpy/pandas/scipy/scikit-learn/matplotlib; no absolute paths outside the
+   working directory; seeds set; writes results.json; supports SMOKE mode; ≥ 1 verified KB citation.
+3. **Smoke run** in a fresh E2B sandbox (CODE-009): network off, SMOKE=1, 180 s timeout; results.json
+   validated against the design's conditions and metrics.
+4. **Repair:** any failure (rule violations, stderr tail, results problems) goes back to the agent, up to
+   3 attempts. The final draft is offered at the ◆ code gate; code that never passed cannot be approved
+   (CODEGATE-001). `REQUIRE_CODE_APPROVAL=false` auto-approves code that passed.
+5. **Full run:** approved code in a fresh sandbox, within the design budget (≤ `SANDBOX_MAX_MINUTES`);
+   results.json validated and stored (`executions`). A failed run fails the workflow with the reason and
+   keeps the record; an unreachable sandbox is retried with backoff.
+
+The sandbox gets only the code, the dataset files and the variables `SMOKE`; no API keys or secrets.
+The sandbox is always destroyed after a run (and E2B expires it at its timeout).
+
 ## Symbolic rule engine (`app/symbolic/`)
 
 Rules are data (`rules/plan.toml`: id, version, severity, title, description, rationale) bound to
@@ -177,6 +216,12 @@ rule trace. `GET /v1/rules` publishes the catalogue.
 | GAP-006 | warning | Newest supporting paper from the last 3 years |
 | GAP-007 | warning | At least two gaps to choose from |
 | GAPSEL-001 | error | Approving the gap gate selects one gap of that set |
+| DES-001…005 | error | Control + treatment + baseline; metrics defined and computable offline (no LLM/human/network); hypotheses use defined variables; datasets from the offline catalogue; budget within the sandbox limit |
+| DES-006, DES-007 | warning | ≥ 3 seeds; statistical test named |
+| CODE-001…006 | error | Parses; no forbidden operations; only installed packages; no paths outside the working directory; seeds set; writes results.json |
+| CODE-007, CODE-008 | warning | Supports SMOKE mode; ≥ 1 verified documentation citation |
+| CODE-009 | error | Smoke run succeeds and results.json matches the design |
+| CODEGATE-001 | error | Only code that passed its checks and smoke run can be approved |
 
 ## Human-in-the-loop
 
