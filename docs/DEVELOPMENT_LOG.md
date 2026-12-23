@@ -286,3 +286,34 @@ With `E2B_API_KEY` configured, `tests/sandbox/test_e2b_live.py` ran against real
   exchanged over HTTP, HTTPS, raw TCP, TLS or UDP, and that names do not resolve.
 - Result: **3/3 live tests pass** — no data exchange with the internet, no secrets in the sandbox
   environment, timeouts enforced, dataset files and the scientific stack available.
+
+## 2026-12-23 — Live Phase 6 run: coding, smoke run, code gate, full run
+
+Verification project, run continued from gap G1 (Groq `openai/gpt-oss-120b`, E2B, network off).
+
+- **Design v1** approved by the researcher as is.
+- **Code v1** (5.5 s, 8,444 tokens): 9/9 CODE rules, smoke run passed in E2B (13.8 s). Review of the code
+  found three validity problems the rules cannot catch: the 15 off-topic questions (no gold documents)
+  were scored, capping coverage near 0.81; the seeds changed nothing (deterministic retrieval), so three
+  identical repeats would look like independent replicates; the hybrid's latency timer excluded dense
+  scoring. One of two KB citations was correctly marked unverified (quote shortened with "…").
+- **Researcher requested changes** at the code gate: score answerable questions only; one bootstrap
+  resample of the answerable questions per seed (same resample for both conditions); time the hybrid end
+  to end; note that TF-IDF stands in for BM25.
+- **Code v2** (5.4 s, 9,824 tokens): all four changes made, 9/9 rules, citation verified, smoke run
+  passed (11.9 s). Approved.
+- **Full run**: succeeded in 12.4 s of a 600 s limit, exit 0, 6 result rows validated against the design.
+
+| Seed | dense_only cov@10 | rrf_hybrid cov@10 | dense_only P@10 | rrf_hybrid P@10 | dense_only ms | rrf_hybrid ms |
+|---|---|---|---|---|---|---|
+| 42 | 1.000 | 0.935 | 0.147 | 0.139 | 0.38 | 3.26 |
+| 43 | 0.984 | 0.935 | 0.145 | 0.142 | 0.36 | 3.20 |
+| 44 | 0.919 | 0.887 | 0.131 | 0.132 | 0.35 | 3.52 |
+
+These are raw measurements from three bootstrap resamples of 62 questions; no significance is claimed
+(analysis is Phase 7). In this setup the TF-IDF + RRF hybrid did not beat dense-only retrieval and was
+about 9× slower. TF-IDF is not BM25, and this is not the platform's own hybrid search (Postgres full-text
+search + reranker), so it says nothing about that.
+
+**Gap for Phase 7:** the results.json contract stores per-seed averages only; per-question values are
+needed for the paired test the design names.

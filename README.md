@@ -7,7 +7,7 @@ Eight specialised agents (planning, literature analysis, synthesis, gap identifi
 design, coding, results analysis, report generation) coordinated by an Adaptive Research Controller,
 with evidence-grounded RAG, neuro-symbolic validation, energy awareness and human-in-the-loop approvals.
 
-> **Current status: Phases 0–5 complete, Phase 6 built** (live E2B run pending a key) (foundations, design system, software AI/ML knowledge base
+> **Current status: Phases 0–6 complete** (foundations, design system, software AI/ML knowledge base
 > with evaluated hybrid retrieval ([RAG_EVALUATION](docs/RAG_EVALUATION.md)), and the orchestration core
 > with the **Research Planning Agent**, symbolic rule checks and a human approval checkpoint
 > ([AGENT_ARCHITECTURE](docs/AGENT_ARCHITECTURE.md))), and the **Literature Analysis** and **Research
