@@ -521,3 +521,42 @@ The larger judge prompt exceeds Groq's free-tier request size, so Gemini answers
   on this Mac) was not touched.
 - **Security review:** see SECURITY_DOCUMENTATION.md. pip-audit found wcmatch (fixed by upgrading E2B to
   2.68.1, live sandbox tests 3/3) and Pillow (no fix released; not reachable from ResearchOS; accepted).
+
+## 2026-12-24 — Deployment deferred; local readiness and end-to-end verification
+
+**Researcher's decision:** no deployment for now. The priority is a stable application that runs and is
+demonstrated locally. Deployment files (Dockerfile, `render.yaml`, `deploy/oracle/`) stay, unused; the
+Supabase cloud project keeps its migrations and knowledge-base data.
+
+- **`scripts/local.sh`**: `doctor` (tools, Docker, pango, env files and keys checked by presence only),
+  `start` (database → API → worker → website, waiting for each; `FRONTEND_MODE=prod` for an optimised
+  build), `status`, `logs`, `stop` (each service in its own process group, so no orphaned Next.js or
+  uvicorn processes remain; verified). Logs go to the git-ignored `.local/logs/`.
+- **Bug: stale stage data.** After the worker reached the plan gate, the Research plan tab showed "No research
+  plan yet" for up to 30 s: the overview had cached the empty plan list when the project was created, and
+  the global 30-second freshness kept it. Found by the new live E2E test. `useProjectRuns` now refreshes
+  the project's stage queries whenever a run's status or stage changes (unit test added).
+- **Bug in the E2E suite:** the cleanup loop counted project links before the list had loaded, saw none and
+  passed. 6 test projects had accumulated, and the live test then hit `MAX_ACTIVE_RUNS_PER_USER` (2). The
+  helper now reads the list from the API and requires a 204 for every delete; all leftovers were removed.
+- **Live E2E (opt-in, `npm run e2e:live`):** grounded KB answer; new project → Start research → plan with
+  rule checks at the plan gate in about 17 s → cancel → delete. Both pass.
+- UI copy that still said stages "arrive in Phases 4–6" (and similar) was rewritten.
+- `docs/LOCAL_RUN_AND_DEMO.md`: setup, commands, tests, troubleshooting and a demonstration checklist.
+- Verified: backend 261 passed (3 live E2B skipped), frontend 88, lint, type-check, E2E 6 + live 2, against
+  the stack started by `scripts/local.sh` with the production website build.
+
+## 2026-12-24 — Fix: literature stage failed on a PDF containing NUL bytes
+
+Found by the researcher's first local demo run ("Does a random forest classify small tabular datasets more
+accurately than logistic regression?"). A table in *Random Forests for Big Data* extracted with NUL
+(0x00) and other control characters; PostgreSQL text columns reject NUL, so saving its passages raised a
+`DataError` and the stage failed after its retries. The run's error then showed the whole SQL statement,
+passage text and an embedding vector.
+
+- `fulltext.strip_control_chars` removes C0 control characters (keeping tab/newline) from PDF blocks,
+  abstracts, titles and, as a last guard, every passage at insert time. Re-extracting that PDF with the fix
+  gave 75 passages with no control characters.
+- `orchestration/errors.public_error`: database errors are shown as one short line ("Database error while
+  saving results (…). Details are in the worker log."); the full traceback stays in the worker log.
+- Tests: 2 new unit tests (backend 263 passed).

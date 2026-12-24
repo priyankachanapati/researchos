@@ -148,7 +148,7 @@ export function GapSelection({ detail }: { detail: GapSetDetail }) {
           <X /> Reject
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">The selected gap becomes the target of the experiment design (Phase 6).</p>
+      <p className="text-xs text-muted-foreground">The selected gap becomes the target of the experiment design.</p>
     </div>
   );
 }

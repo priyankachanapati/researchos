@@ -406,7 +406,8 @@ async def _upsert_paper(s: Any, cand: CandidatePaper, verification: Verification
     paper: Paper | None = await s.scalar(select(Paper).where(or_(*conds)).limit(1))
     authors = [{"name": a} for a in cand.authors[:50]]
     if paper is None:
-        paper = Paper(dedupe_key=cand.dedupe_key, title=cand.title[:1000], sources=[])
+        title = fulltext.strip_control_chars(cand.title)[:1000]
+        paper = Paper(dedupe_key=cand.dedupe_key, title=title, sources=[])
         s.add(paper)
     for attr in (
         "doi",
@@ -424,7 +425,7 @@ async def _upsert_paper(s: Any, cand: CandidatePaper, verification: Verification
         if value not in (None, "") and getattr(paper, attr, None) in (None, ""):
             setattr(paper, attr, value)
     if cand.abstract and (not paper.abstract or len(cand.abstract) > len(paper.abstract or "")):
-        paper.abstract = cand.abstract[:10000]
+        paper.abstract = fulltext.strip_control_chars(cand.abstract)[:10000]
     if not paper.authors:
         paper.authors = authors
     paper.open_access = bool(paper.open_access) or cand.open_access
@@ -518,9 +519,9 @@ async def _ensure_text(
                 {
                     "p": paper_id,
                     "i": c.index,
-                    "sec": c.section[:200],
+                    "sec": fulltext.strip_control_chars(c.section)[:200],
                     "page": c.page,
-                    "c": c.content,
+                    "c": fulltext.strip_control_chars(c.content),  # PostgreSQL text rejects NUL
                     "t": c.token_estimate,
                     "v": vector_literal(vec),
                 },

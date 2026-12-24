@@ -51,6 +51,7 @@ from app.db.session import Database
 from app.llm.client import LLMNotConfiguredError, StructuredLLM
 from app.orchestration import store
 from app.orchestration.analysis_stage import run_analysis
+from app.orchestration.errors import public_error
 from app.orchestration.experiment_stage import (
     ExperimentError,
     ExperimentToolkit,
@@ -190,7 +191,7 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
             )
         except Exception as exc:
             async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
-                await store.finish_stage(s, stage_id, StageStatus.failed, error=str(exc)[:1000])
+                await store.finish_stage(s, stage_id, StageStatus.failed, error=public_error(exc))
                 await store.emit(
                     s,
                     ref,
@@ -416,7 +417,7 @@ def build_graph(deps: Deps) -> StateGraph:  # type: ignore[type-arg]
         ref: RunRef, stage_id: uuid.UUID, stage: ResearchStage, agent: str, exc: Exception
     ) -> None:
         async with db.system_transaction(actor_type="agent", actor_id=ENGINE) as s:
-            await store.finish_stage(s, stage_id, StageStatus.failed, error=str(exc)[:1000])
+            await store.finish_stage(s, stage_id, StageStatus.failed, error=public_error(exc))
             await store.emit(
                 s,
                 ref,

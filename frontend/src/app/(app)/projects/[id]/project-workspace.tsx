@@ -39,8 +39,8 @@ function Workspace({ project, runs, runsLoading }: { project: Project; runs: Run
             {!runsLoading && !latest && (
               <div className="flex gap-2.5 rounded-lg border border-dashed bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
                 <Info className="mt-px size-3.5 shrink-0 text-primary" />
-                No workflow has run for this project yet. Start research above and stage progress updates here
-                live. Phase 3 runs the Planning stage; later stages arrive in Phases 4–6.
+                No workflow has run for this project yet. Start research above: the agents work through each stage
+                and progress updates here live, pausing at every checkpoint for your decision.
               </div>
             )}
             <PipelineRail

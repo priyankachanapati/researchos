@@ -115,7 +115,18 @@ class PaperChunk:
         return max(1, len(self.content) // 4)
 
 
+# C0 control characters except tab/newline/carriage return. PDFs (tables, symbol fonts) can yield NUL
+# (0x00), which PostgreSQL text columns reject, and other controls that only add noise.
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def strip_control_chars(text: str) -> str:
+    """Text safe to store in Postgres: control characters (including NUL) become spaces."""
+    return _CONTROL_RE.sub(" ", text)
+
+
 def _clean_block(text: str) -> str:
+    text = strip_control_chars(text)
     text = re.sub(r"-\n(?=[a-z])", "", text)  # de-hyphenate line breaks inside words
     text = re.sub(r"\s*\n\s*", " ", text)
     return re.sub(r"[ \t]+", " ", text).strip()
@@ -145,7 +156,7 @@ def extract_blocks(pdf: bytes, max_pages: int) -> tuple[list[tuple[int, str]], i
 def chunk_blocks(blocks: Sequence[tuple[int, str]], abstract: str | None) -> list[PaperChunk]:
     chunks: list[PaperChunk] = []
     if abstract:
-        chunks.append(PaperChunk(0, "Abstract", None, abstract))
+        chunks.append(PaperChunk(0, "Abstract", None, strip_control_chars(abstract)))
     section, buf, buf_page = "", "", None
 
     def flush() -> None:

@@ -15,7 +15,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 7. Results analysis | Statistics, charts, number-matching rule | ✅ 2026-12-23 (live-verified) |
 | 8. Report | Report agent, deterministic references, PDF/DOCX export | ✅ 2026-12-23 (live-verified through the final review) |
 | 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | ✅ 2026-12-24 (live-verified on a new project) |
-| 10. Hardening & evaluation | Playwright E2E, security review, deployment, evaluation metrics | ⏳ |
+| 10. Hardening & evaluation | Playwright E2E, security review, evaluation metrics, local run tooling; deployment deferred | ✅ 2026-12-24 (deployment deferred) |
 
 ## Phase 0 — Foundations (✅ complete)
 
@@ -248,3 +248,30 @@ report draft, Groq accepted the smaller report prompt, and the run completed thr
 Six problems found on the way, five fixed with tests (see DEVELOPMENT_LOG.md). A plan-change proposal
 did not trigger live (healthy review); it is covered by the flow tests. **Open:** invented claims that
 carry no number or citation pass every rule.
+
+## Phase 10 — Hardening, evaluation and local readiness (✅ 2026-12-24; deployment deferred)
+
+**Built**
+- Evaluation of traceability, repeatability and efficiency ([EVALUATION.md](EVALUATION.md)); REP-009 judges
+  uncited statements about the experiment against computed facts.
+- Hardening: per-user rate limits (429 + Retry-After), active-run/daily run/token limits, `AGENTS_ENABLED`
+  kill switch, security headers on the website and the API; security review and dependency audit
+  ([SECURITY_DOCUMENTATION.md](SECURITY_DOCUMENTATION.md)).
+- Playwright E2E with Clerk testing tokens: 6 tests, plus 2 opt-in live tests (grounded KB answer; a research
+  run up to the plan gate) that use the real providers and the worker.
+- Local readiness: `scripts/local.sh` (doctor / start / status / logs / stop) starts the database, API,
+  worker and website in order and waits for each; [LOCAL_RUN_AND_DEMO.md](LOCAL_RUN_AND_DEMO.md) with
+  setup, commands, troubleshooting and a demonstration checklist.
+- Fixed during local verification: stage tabs could show "No research plan yet" for up to 30 s after the
+  worker reached a gate (stale cached query); run progress now refreshes the project's stage data. E2E
+  cleanup that passed without deleting anything (now reads the list from the API). Stale "arrives in
+  Phase N" copy removed from the UI.
+
+**Deployment: deferred** at the researcher's request (2026-12-24). The Dockerfile, `render.yaml` and
+`deploy/oracle/` stay in the repository, unused; the Supabase cloud project has the migrations and
+knowledge-base data. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md).
+
+**Verification:** backend 261 tests (+3 live E2B), frontend 88, E2E 6 + 2 live, all passing against the
+stack started by `scripts/local.sh` (production website build). Both completed demo projects have data in
+every stage.
+

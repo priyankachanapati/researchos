@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 10): 261 backend (+3 live E2B, skipped without a key) + 86 frontend tests + 6 end-to-end tests, all passing
+## Current suites (through Phase 10): 261 backend (+3 live E2B, skipped without a key) + 88 frontend tests + 6 end-to-end tests (+2 live), all passing
 
 | Suite | What it proves |
 |---|---|
@@ -66,9 +66,10 @@ issues.
 | `frontend/src/components/results/__tests__/results.test.tsx` | Formatting never shows a tiny p as 0; interval chart direct labels and hover tooltip (mean, 95% CI, n); comparison table states significance only from the adjusted p-value and shows why no test ran. |
 | `frontend/src/components/reports/__tests__/reports.test.tsx` | Report prose: paragraphs, numbered citations link to references, markup shown as text; authenticated download returns the file and surfaces API errors. |
 | `frontend/src/components/controller/__tests__/controller.test.tsx` | Findings (open vs closed, recommendation, dismiss), rollback only after confirmation and never during an active run, energy formatting of tiny estimates, token bars with tooltip, plan-change explanation at the plan gate, run card points to the plan. |
+| `frontend/src/lib/__tests__/run-refresh.test.tsx` | When a polled run changes status or stage, the project's cached stage data (plans, gaps, experiments, report) is marked stale, so a tab opened right after a gate shows the new data; other projects are untouched. |
 | `frontend/src/lib/__tests__/api.test.ts` | Bearer token attached, no call without a session, FastAPI error and validation messages surfaced, network failure and 204 handled. |
 
-## End-to-end (Playwright, Phase 10): 6 tests, passing
+## End-to-end (Playwright, Phase 10): 6 tests + 2 live tests, passing
 
 Run against the running app (frontend :3000, API :8000): `cd frontend && npm run e2e`. The global setup
 loads `.env.local`, gets a Clerk **testing token** for the development instance (`@clerk/testing`) and
@@ -78,10 +79,17 @@ password; sign-in uses a one-time ticket). Keys are read from `.env.local` and n
 | Spec | What it proves |
 |---|---|
 | `e2e/public.spec.ts` | Landing page renders with the security headers; signed-out visitors are sent to sign in; the API answers 401 with `no-store` without a session. |
-| `e2e/signed-in.spec.ts` | A real browser signs in through Clerk, creates a project through the form, opens Research plan, Results, Report, Energy and Agent activity (each empty state), finds the project in the list and deletes it after confirming (cleaning up any earlier test project), and loads the approvals inbox and the knowledge base. |
+| `e2e/signed-in.spec.ts` | A real browser signs in through Clerk, creates a project through the form, opens Research plan, Results, Report, Energy and Agent activity (each empty state), finds the project in the list and deletes it after confirming (the API must answer 204; leftovers of earlier interrupted runs are deleted too), and loads the approvals inbox and the knowledge base. |
+| `e2e/live.spec.ts` (opt-in: `npm run e2e:live`) | Uses the real providers through the API and the worker: the knowledge base returns a grounded answer, and a new project's research run produces a plan with rule checks and stops at the plan approval gate; the run is then cancelled and the project deleted. About 30 s, a few thousand LLM tokens. |
 
-Not covered end to end: a full research run (it calls real models and E2B and takes minutes); it is
-covered by the flow tests and was verified live (DEVELOPMENT_LOG.md).
+`e2e/helpers.ts` reads the test user's project list straight from the API (with the browser session's
+token) before deleting through the UI. An earlier version counted links while the list was still loading,
+saw none and passed without deleting anything; test projects accumulated until the live test hit the
+2-active-runs limit.
+
+Not covered end to end: the stages after planning (literature to report) in one browser run. They call
+scholarly APIs and E2B and take many minutes; they are covered by the flow tests and were verified live
+(DEVELOPMENT_LOG.md).
 
 ## Retrieval evaluation (offline, real models)
 `uv run python -m app.rag.cli eval [--write-calibration]` runs the labelled set

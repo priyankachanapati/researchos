@@ -13,3 +13,4 @@ supabase/.temp/
 backend/.kb-cache/
 frontend/test-results/
 frontend/playwright-report/
+.local/

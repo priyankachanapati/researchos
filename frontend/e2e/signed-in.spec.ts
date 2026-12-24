@@ -1,6 +1,7 @@
 import { clerk } from "@clerk/testing/playwright";
 import { expect, test } from "@playwright/test";
 import { E2E_EMAIL } from "./global.setup";
+import { deleteProjects, listProjects } from "./helpers";
 
 const TITLE = `E2E project ${Date.now()}`;
 
@@ -34,22 +35,13 @@ test.describe.serial("signed-in researcher", () => {
   });
 
   test("finds the project in the list and deletes it after confirming", async ({ page }) => {
+    const listed = await listProjects(page, "E2E project");
+    expect(listed.map((p) => p.title)).toContain(TITLE);
     await page.goto("/projects");
     await expect(page.getByRole("link", { name: TITLE }).first()).toBeVisible();
     // delete this run's project, and any left behind by an earlier failed run
-    for (;;) {
-      await page.goto("/projects");
-      const link = page.getByRole("link", { name: /^E2E project \d+/ }).first();
-      if ((await link.count()) === 0) break;
-      const title = (await link.innerText()).trim().split("\n")[0];
-      await link.click();
-      await page.getByRole("button", { name: `Actions for ${title}` }).click();
-      await page.getByRole("menuitem", { name: /Delete/ }).click();
-      await expect(page.getByRole("alertdialog")).toContainText("cannot be undone");
-      await page.getByRole("button", { name: "Delete permanently" }).click();
-      await expect(page).toHaveURL(/\/projects$/);
-    }
-    await expect(page.getByRole("link", { name: TITLE })).toHaveCount(0);
+    expect(await deleteProjects(page, "E2E project", /^E2E project \d+$/)).toBeGreaterThanOrEqual(1);
+    expect((await listProjects(page, "E2E project")).map((p) => p.title)).not.toContain(TITLE);
   });
 
   test("approvals inbox and knowledge base load", async ({ page }) => {

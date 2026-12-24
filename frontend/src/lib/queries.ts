@@ -26,6 +26,7 @@ import {
   type ProjectCreateInput,
   type ProjectListParams,
   type ProjectUpdateInput,
+  type Run,
   type RollbackTarget,
   type StartFrom,
 } from "@/lib/api";
@@ -226,11 +227,34 @@ export function useRules() {
   return useQuery({ queryKey: ["rules"], queryFn: () => workflowApi.rules(getToken), enabled: ready, staleTime: Infinity });
 }
 
+/** What a run's progress looks like from the outside; a change means some stage produced new data. */
+export function runsSignature(runs: Run[] | undefined): string {
+  return (runs ?? []).map((r) => `${r.id}:${r.status}:${r.current_stage ?? ""}:${r.completed_through ?? ""}`).join("|");
+}
+
 export function useProjectRuns(projectId: string) {
   const { getToken, ready } = useToken();
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ["project", projectId, "runs"],
-    queryFn: () => workflowApi.listRuns(getToken, projectId),
+    queryFn: async () => {
+      const previous = qc.getQueryData<Run[]>(["project", projectId, "runs"]);
+      const runs = await workflowApi.listRuns(getToken, projectId);
+      // When the worker moves a run on (new stage, waiting for approval, finished), the stage views'
+      // cached data (plans, gaps, experiments, report…) is out of date even if it is still "fresh".
+      if (previous && runsSignature(previous) !== runsSignature(runs)) {
+        void qc.invalidateQueries({
+          predicate: (q) =>
+            (q.queryKey[0] === "project" && q.queryKey[1] === projectId && q.queryKey[2] !== "runs") ||
+            ["approvals", "plan", "gap-set", "experiment", "experiment-code", "report", "run"].includes(
+              String(q.queryKey[0]),
+            ),
+        });
+        void qc.invalidateQueries({ queryKey: ["projects"] });
+        void qc.invalidateQueries({ queryKey: queryKeys.summary });
+      }
+      return runs;
+    },
     enabled: ready && Boolean(projectId),
     // Poll only while a run is in progress.
     refetchInterval: (q) => (q.state.data?.some((r) => isActiveRun(r)) ? ACTIVE_POLL_MS : false),

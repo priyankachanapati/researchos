@@ -7,21 +7,13 @@ Eight specialised agents (planning, literature analysis, synthesis, gap identifi
 design, coding, results analysis, report generation) coordinated by an Adaptive Research Controller,
 with evidence-grounded RAG, neuro-symbolic validation, energy awareness and human-in-the-loop approvals.
 
-> **Current status: Phases 0–8 complete** (foundations, design system, software AI/ML knowledge base
-> with evaluated hybrid retrieval ([RAG_EVALUATION](docs/RAG_EVALUATION.md)), and the orchestration core
-> with the **Research Planning Agent**, symbolic rule checks and a human approval checkpoint
-> ([AGENT_ARCHITECTURE](docs/AGENT_ARCHITECTURE.md))), and the **Literature Analysis** and **Research
-> Synthesis** agents (verified papers, verbatim-checked quotes, evidence-linked claims), and **Gap
-> Identification** with rule-assigned, search-bounded gap types and a human gap-selection checkpoint, and
-> **Experiment Design + Coding** with static safety checks and execution in isolated E2B sandboxes, and
-> **Results Analysis** with computed statistics and a rule that rejects any number not found in the data,
-> and **Report Generation** with references rendered from paper metadata, PDF/DOCX export and a final review,
-> plus the **Adaptive Research Controller** (bias/quality/drift findings, plan changes, rollback) and an
-> **Energy** dashboard. Phases 0–9 are live-verified.
-> Everything is tested; Phases 0–8 are live-verified, from the research plan to an approved, exported report.
-> Grounded KB answers and live agent runs need `GROQ_API_KEY` (primary) and/or `GEMINI_API_KEY` (fallback)
-> in `backend/.env`; without them the UI says so. Results analysis and reports arrive in Phases 7–9.
-> See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+> **Status: all ten phases are implemented and tested; the application runs locally.** Phases 0–9 build the
+> agents, the evidence-grounded RAG, the symbolic rule checks, the human checkpoints, the controller and the
+> energy dashboard, each verified live from a research question to an approved, exported report. Phase 10
+> adds evaluation ([EVALUATION](docs/EVALUATION.md)), hardening, a security review, end-to-end tests and
+> one-command local start-up. Public deployment is **deferred** (files kept, see
+> [DEPLOYMENT_GUIDE](docs/DEPLOYMENT_GUIDE.md)). Agents need `GROQ_API_KEY` and/or `GEMINI_API_KEY`
+> (and `E2B_API_KEY` for experiments) in `backend/.env`; without them the UI says so.
 
 ## Repository layout
 
@@ -31,35 +23,32 @@ researchos/
   backend/      FastAPI API service + agent worker (python -m app.worker)
   supabase/     SQL migrations — the single source of truth for the schema
   docs/         Architecture, plan, schema, API, security, testing, deployment docs
+  scripts/      local.sh: start, check and stop the whole app locally
+  deploy/       Deferred deployment files (Oracle VM docker compose); render.yaml at the root
   .github/      CI (lint, type-check, tests, build)
 ```
 
-## Quick start (local development)
+## Quick start (local)
 
-Prerequisites: Node 24+, Python 3.12 with [uv](https://docs.astral.sh/uv/), Docker, a Clerk
-application and a Supabase project (see [docs/DEPLOYMENT_GUIDE.md](docs/DEPLOYMENT_GUIDE.md)).
+Prerequisites: Docker Desktop, Node 24+, Python 3.12 with [uv](https://docs.astral.sh/uv/), a Clerk
+development application, and on macOS `brew install pango`. Full instructions and a demo checklist:
+**[docs/LOCAL_RUN_AND_DEMO.md](docs/LOCAL_RUN_AND_DEMO.md)**.
 
 ```bash
-# 1. Database: apply migrations to your Supabase project
-supabase db push --db-url "$SUPABASE_DB_URL"
-
-# 2. Backend
-cd backend && cp .env.example .env   # fill in values
-uv sync
-uv run uvicorn app.main:create_app --factory --reload --port 8000
-uv run python -m app.worker          # second terminal: runs the agents
-
-# 3. Frontend
-cd frontend && cp .env.example .env.local   # fill in values
-npm install
-npm run dev
+cp backend/.env.example backend/.env && cp frontend/.env.example frontend/.env.local   # fill in keys
+(cd backend && uv sync) && (cd frontend && npm install)
+./scripts/local.sh doctor          # checks tools, files and keys
+./scripts/local.sh start           # Postgres → API :8000 → agent worker → website :3000
+./scripts/local.sh status          # / logs worker / stop
 ```
 
 ## Tests
 
 ```bash
-cd backend && eval "$(./scripts/test-db.sh)" && uv run pytest
-cd frontend && npm test
+cd backend && eval "$(./scripts/test-db.sh)" && uv run pytest     # 261 tests
+cd frontend && npm test                                             # 88 tests
+cd frontend && npm run e2e                                          # 6 browser tests (app running)
+cd frontend && npm run e2e:live                                     # 2 live tests (uses LLM quota)
 ```
 
 ## Documentation
@@ -75,7 +64,9 @@ cd frontend && npm test
 | [RAG_ARCHITECTURE](docs/RAG_ARCHITECTURE.md) | Retrieval design |
 | [SECURITY_DOCUMENTATION](docs/SECURITY_DOCUMENTATION.md) | Auth, authorization, threat model |
 | [TESTING_DOCUMENTATION](docs/TESTING_DOCUMENTATION.md) | Test strategy and how to run tests |
-| [DEPLOYMENT_GUIDE](docs/DEPLOYMENT_GUIDE.md) | Clerk, Supabase, Vercel, backend hosting |
+| [LOCAL_RUN_AND_DEMO](docs/LOCAL_RUN_AND_DEMO.md) | Run locally, troubleshoot, demonstration checklist |
+| [DEPLOYMENT_GUIDE](docs/DEPLOYMENT_GUIDE.md) | Deferred: Clerk, Supabase, Vercel, backend hosting |
+| [EVALUATION](docs/EVALUATION.md) | Traceability, repeatability, efficiency results |
 | [ENVIRONMENT_VARIABLES](docs/ENVIRONMENT_VARIABLES.md) | Every variable, where it lives |
 | [RAG_EVALUATION](docs/RAG_EVALUATION.md) | Retrieval evaluation, ablations, calibration |
 | [DESIGN_SYSTEM](docs/DESIGN_SYSTEM.md) | Tokens, typography, components, motion rules |

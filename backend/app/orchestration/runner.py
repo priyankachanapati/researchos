@@ -18,6 +18,7 @@ from app.db.session import Database
 from app.energy.tracker import EnergyConfig, JobEnergy
 from app.llm.client import LLMCallError, LLMNotConfiguredError, StructuredLLM
 from app.orchestration import jobs, store
+from app.orchestration.errors import public_error
 from app.orchestration.experiment_stage import ExperimentToolkit
 from app.orchestration.graph import ENGINE, Deps, build_graph
 from app.orchestration.literature_stage import LiteratureToolkit
@@ -163,7 +164,7 @@ class WorkflowRunner:
         except PERMANENT as exc:
             await jobs.retry_or_fail(self.db, job, str(exc), retryable=False)
             if job.run_id:
-                await self.fail_run(job.run_id, str(exc), job.attempts)
+                await self.fail_run(job.run_id, public_error(exc), job.attempts)
         except LLMCallError as exc:
             await self._retry(job, exc, retryable=exc.retryable)
         except Exception as exc:
@@ -177,7 +178,7 @@ class WorkflowRunner:
                 await beat
 
     async def _retry(self, job: Job, exc: Exception, *, retryable: bool) -> None:
-        message = f"{type(exc).__name__}: {exc}"
+        message = f"{type(exc).__name__}: {public_error(exc)}"
         requeued = await jobs.retry_or_fail(self.db, job, message, retryable=retryable)
         if not job.run_id:
             return
@@ -196,7 +197,7 @@ class WorkflowRunner:
                         payload={"error": message[:500]},
                     )
         else:
-            await self.fail_run(job.run_id, str(exc) or type(exc).__name__, job.attempts)
+            await self.fail_run(job.run_id, public_error(exc), job.attempts)
 
     async def _heartbeat(self, job_id: int, worker_id: str) -> None:
         while True:

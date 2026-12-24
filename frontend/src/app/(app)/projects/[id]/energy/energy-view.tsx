@@ -137,7 +137,7 @@ function EnergyBody({ project }: { project: Project }) {
             <CardTitle className="flex items-center gap-2">
               Sandbox runs <Tag kind="Measured" />
             </CardTitle>
-            <CardDescription>CPU time and peak memory are recorded inside the sandbox for runs since Phase 9.</CardDescription>
+            <CardDescription>CPU time and peak memory, recorded inside the sandbox for each execution.</CardDescription>
           </CardHeader>
           <CardContent>
             <Table

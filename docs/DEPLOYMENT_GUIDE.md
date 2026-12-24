@@ -1,5 +1,10 @@
 # Deployment Guide
 
+> **Status: deferred (decided 2026-12-24).** ResearchOS currently runs and is demonstrated locally; see
+> [LOCAL_RUN_AND_DEMO.md](LOCAL_RUN_AND_DEMO.md). Nothing below is set up yet. The files it describes
+> (`backend/Dockerfile`, `render.yaml`, `deploy/oracle/`) are kept for a later deployment phase. The
+> Supabase cloud project already has the migrations and the knowledge-base data.
+
 Target topology ([ARCHITECTURE_PROPOSAL.md §4](ARCHITECTURE_PROPOSAL.md)): Vercel Hobby (frontend),
 Supabase Free (Postgres), an **Oracle Cloud Always Free VM** for the FastAPI API and the agent worker
 (§6, chosen 2026-12-24 for $0 hosting), E2B (sandbox). Render (§5) remains documented as a paid

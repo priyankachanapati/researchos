@@ -191,8 +191,8 @@ export function NewProjectForm() {
               </ol>
               <p className="border-t pt-3 text-xs leading-relaxed text-muted-foreground">
                 <Diamond className="mr-1 inline size-2.5 fill-primary text-primary" />
-                marks a checkpoint where you approve before agents continue. The agent workflow becomes available in
-                Phase 3; for now projects are saved as drafts.
+                marks a checkpoint where you approve before agents continue. The project is saved as a draft; start
+                the research run from its workspace when you are ready.
               </p>
             </CardContent>
           </Card>

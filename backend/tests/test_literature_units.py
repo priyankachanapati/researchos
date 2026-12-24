@@ -435,3 +435,36 @@ def test_literature_rule_catalogue_loads_with_parameters() -> None:
     assert rules["LIT-002"].params["min_papers"] == 3
     assert {r.applies_to for r in rules.values()} >= {"literature_review", "synthesis", "research_plan"}
     json.dumps([r.to_dict() for r in rules.values()])  # serialisable for /v1/rules
+
+
+def test_control_characters_never_reach_stored_text() -> None:
+    # A table in a real PDF (random-forest survey) extracted as "moonRF yes m m \x01n\x03 ... \x00 m-1",
+    # and PostgreSQL text columns reject NUL: the literature stage failed while saving the passages.
+    raw = "moonRF yes m m \x01n\x03 blbRF yes n m 1 – \x00 m−1 dacRF yes n K 0.63 n K\n" * 3
+    cleaned = fulltext._clean_block(raw)
+    assert "\x00" not in cleaned and "\x01" not in cleaned and "\x03" not in cleaned
+    assert "moonRF yes m m n blbRF" in cleaned  # the readable text survives
+    chunks = fulltext.chunk_blocks([(19, cleaned), (19, "More body text " * 10)], "Abs\x00tract text.")
+    assert all("\x00" not in c.content for c in chunks)
+    assert chunks[0].content == "Abs tract text."
+    assert fulltext.strip_control_chars("tab\tand\nnewline") == "tab\tand\nnewline"
+
+
+def test_database_errors_are_summarised_without_sql_or_parameters() -> None:
+    from sqlalchemy.exc import DataError
+
+    from app.orchestration.errors import public_error
+
+    class NulError(Exception):
+        pass
+
+    exc = DataError(
+        "insert into public.paper_chunks (content, embedding) values (%(c)s, %(v)s)",
+        {"c": "secret passage text", "v": "[0.1, 0.2]"},
+        NulError("PostgreSQL text fields cannot contain NUL (0x00) bytes"),
+    )
+    msg = public_error(exc)
+    assert "NUL (0x00)" in msg and "worker log" in msg
+    assert "insert into" not in msg and "secret passage" not in msg and "0.1" not in msg
+    assert public_error(ValueError("plain message")) == "plain message"
+    assert public_error(RuntimeError()) == "RuntimeError"
