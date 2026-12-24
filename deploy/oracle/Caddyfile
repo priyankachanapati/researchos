@@ -1,0 +1,7 @@
+# Public HTTPS for the ResearchOS API. SITE_ADDRESS is a host name that resolves to the VM, e.g.
+# 203-0-113-10.sslip.io (free wildcard DNS for an IP address) or a domain you own. Caddy obtains and
+# renews the certificate itself; ports 80 and 443 must be open. Security headers come from the app.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy api:8000
+}

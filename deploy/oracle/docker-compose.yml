@@ -1,0 +1,66 @@
+# ResearchOS backend on one Oracle Cloud Always Free VM (docs/DEPLOYMENT_GUIDE.md §6).
+#   api     FastAPI (the image's default CMD), reachable only through Caddy
+#   worker  the agent worker (python -m app.worker), same image
+#   caddy   HTTPS on :443 with an automatic certificate, proxies to the api
+# Secrets come from ./.env on the VM (git-ignored, chmod 600); none are in this file or the image.
+#
+#   docker compose up -d --build     # first deploy and every update
+#   docker compose ps                # health of each service
+#   docker compose logs -f worker    # follow the worker
+
+name: researchos
+
+x-backend: &backend
+  build:
+    context: ../../backend
+  image: researchos-backend:latest
+  env_file: .env
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  api:
+    <<: *backend
+    environment:
+      PORT: "8000"
+    expose: ["8000"]
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5)"
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    # The worker finishes its current step on SIGTERM; an interrupted job is reclaimed after its lease.
+    stop_grace_period: 60s
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in deploy/oracle/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  caddy_data:
+  caddy_config:
