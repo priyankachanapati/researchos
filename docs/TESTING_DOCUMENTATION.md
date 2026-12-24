@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 9): 254 backend (+3 live E2B, skipped without a key) + 86 frontend tests, all passing
+## Current suites (through Phase 10): 261 backend (+3 live E2B, skipped without a key) + 86 frontend tests + 6 end-to-end tests, all passing
 
 | Suite | What it proves |
 |---|---|
@@ -68,8 +68,20 @@ issues.
 | `frontend/src/components/controller/__tests__/controller.test.tsx` | Findings (open vs closed, recommendation, dismiss), rollback only after confirmation and never during an active run, energy formatting of tiny estimates, token bars with tooltip, plan-change explanation at the plan gate, run card points to the plan. |
 | `frontend/src/lib/__tests__/api.test.ts` | Bearer token attached, no call without a session, FastAPI error and validation messages surfaced, network failure and 204 handled. |
 
-## Planned (per phase)
-Playwright E2E with Clerk testing tokens in Phase 10.
+## End-to-end (Playwright, Phase 10): 6 tests, passing
+
+Run against the running app (frontend :3000, API :8000): `cd frontend && npm run e2e`. The global setup
+loads `.env.local`, gets a Clerk **testing token** for the development instance (`@clerk/testing`) and
+makes sure the dev-only test user `researchos-e2e+clerk_test@example.com` exists (Clerk Backend API, no
+password; sign-in uses a one-time ticket). Keys are read from `.env.local` and never printed.
+
+| Spec | What it proves |
+|---|---|
+| `e2e/public.spec.ts` | Landing page renders with the security headers; signed-out visitors are sent to sign in; the API answers 401 with `no-store` without a session. |
+| `e2e/signed-in.spec.ts` | A real browser signs in through Clerk, creates a project through the form, opens Research plan, Results, Report, Energy and Agent activity (each empty state), finds the project in the list and deletes it after confirming (cleaning up any earlier test project), and loads the approvals inbox and the knowledge base. |
+
+Not covered end to end: a full research run (it calls real models and E2B and takes minutes); it is
+covered by the flow tests and was verified live (DEVELOPMENT_LOG.md).
 
 ## Retrieval evaluation (offline, real models)
 `uv run python -m app.rag.cli eval [--write-calibration]` runs the labelled set

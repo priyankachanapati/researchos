@@ -11,3 +11,5 @@ __pycache__/
 supabase/.temp/
 .clerk/
 backend/.kb-cache/
+frontend/test-results/
+frontend/playwright-report/
