@@ -280,3 +280,8 @@ async def test_energy_measurement_findings_and_api(
     busy = await api.post(f"/v1/projects/{pid}/rollback", json={"to": "design"}, headers=h)
     assert busy.status_code == 409  # the plan is still waiting for approval
     assert [a["gate"] for a in (await api.get("/v1/approvals", headers=h)).json()] == ["plan"]
+    evaluation = (await api.get(f"/v1/projects/{pid}/evaluation", headers=h)).json()
+    assert set(evaluation) == {"traceability", "repeatability", "efficiency"}
+    assert evaluation["efficiency"]["model_calls"] == 1 and evaluation["efficiency"]["tokens_total"] == 1350
+    assert evaluation["repeatability"]["runs_with_seed_model_and_rule_versions"]["value"] == 1.0
+    assert (await api.get(f"/v1/projects/{pid}/evaluation", headers=other)).status_code == 404

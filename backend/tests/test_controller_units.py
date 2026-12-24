@@ -221,3 +221,25 @@ def test_recommendations_come_from_the_numbers() -> None:
         )
         == []
     )
+
+
+def test_repeat_comparison_is_reported_per_metric() -> None:
+    from app.evaluation.metrics import compare_results
+
+    def results(lat: float) -> dict[str, Any]:
+        return {
+            "conditions": [
+                {"name": c, "seed": s, "metrics": {"accuracy": 0.9, "latency_ms": lat}}
+                for c in ("a", "b")
+                for s in (1, 2)
+            ]
+        }
+
+    same = compare_results(results(3.0), results(3.0))
+    assert same["reproduced"] and same["identical"] == 8 and same["missing_in_repeat"] == 0
+    timing = compare_results(results(3.0), results(3.3))
+    assert not timing["reproduced"] and timing["per_metric"]["accuracy"]["reproduced_exactly"]
+    assert not timing["per_metric"]["latency_ms"]["reproduced_exactly"]
+    assert abs(timing["per_metric"]["latency_ms"]["max_rel_difference"] - 0.1) < 1e-9
+    short = compare_results(results(3.0), {"conditions": results(3.0)["conditions"][:2]})
+    assert short["missing_in_repeat"] == 4 and not short["reproduced"]

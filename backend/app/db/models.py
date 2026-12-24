@@ -626,6 +626,7 @@ class Execution(Base):
     timeout_s: Mapped[int] = mapped_column(Integer)
     cpu_seconds: Mapped[float | None] = mapped_column()
     peak_mem_mb: Mapped[float | None] = mapped_column()
+    repeats_execution_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

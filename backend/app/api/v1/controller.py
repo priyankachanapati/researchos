@@ -111,3 +111,14 @@ async def energy(project_id: uuid.UUID, request: Request, user: CurrentUser, db:
         if await repo.get_project(s, user, project_id) is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
         return await project_summary(s, project_id, request.app.state.settings.run_token_budget)
+
+
+@router.get("/projects/{project_id}/evaluation")
+async def evaluation(project_id: uuid.UUID, request: Request, user: CurrentUser, db: DB) -> dict[str, Any]:
+    """Traceability, repeatability and efficiency of a project, computed from its record."""
+    from app.evaluation.metrics import evaluate_project
+
+    async with db.user_transaction(user) as s:
+        if await repo.get_project(s, user, project_id) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+        return await evaluate_project(s, project_id, request.app.state.settings.run_token_budget)
