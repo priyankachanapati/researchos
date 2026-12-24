@@ -279,3 +279,14 @@ async def test_agent_repairs_a_fabricated_draft() -> None:
     )
     assert res.repairs == [["RES-001"]] and res.passed
     assert "RES-001" in llm.prompts[1] and "'7%'" in llm.prompts[1]
+
+
+def test_contract_rejects_repeated_condition_seed() -> None:
+    """Found live (Phase 9): one entry per dataset for the same (condition, seed) would be overwritten."""
+    rows = [
+        {"name": n, "seed": 1, "metrics": {"accuracy": 0.9}, "per_item": {"0": {"accuracy": 1.0}}}
+        for n in ("dense_only", "rrf", "dense_only", "rrf")
+    ]
+    problems = validate_results({"conditions": rows}, DESIGN)
+    assert len(problems) == 2 and "repeats condition 'dense_only' with seed 1" in problems[0]
+    assert "'<dataset>/fold<k>'" in problems[0]

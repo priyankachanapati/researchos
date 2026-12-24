@@ -101,6 +101,13 @@ def analyse(files: dict[str, str], entrypoint: str) -> StaticReport:
             report.syntax_errors.append(f"{path}:{exc.lineno}: {exc.msg}")
             continue
         aliases: dict[str, str] = {}
+        inner_fstring_parts = {
+            id(v)
+            for n in ast.walk(tree)
+            if isinstance(n, ast.JoinedStr)
+            for i, v in enumerate(n.values)
+            if i > 0 and isinstance(v, ast.Constant)
+        }
         for node in ast.walk(tree):
             if isinstance(node, ast.Import | ast.ImportFrom):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""]
@@ -127,6 +134,8 @@ def analyse(files: dict[str, str], entrypoint: str) -> StaticReport:
                     report.seeds_set = True
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 value = node.value
+                if id(node) in inner_fstring_parts:
+                    continue  # "/fold" in f"{name}/fold{k}" is not the start of a path
                 if "results.json" in value:
                     report.writes_results = True
                 if value == "SMOKE":

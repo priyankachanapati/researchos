@@ -22,9 +22,10 @@ CONTRACT_TEXT = """Write results.json in the working directory with exactly this
                  "metrics": {"<metric name from the design>": <finite number>, ...}}, ...],
  "notes": "<optional>"}
 One entry per (condition, seed). Use exactly the condition and metric names of the design.
-When a metric is computed per evaluated item (a question, an example, a document), also include
-"per_item": {"<item id>": {"<metric>": <finite number>, ...}, ...} in each entry, keyed by the
-item's id from the dataset, so the analysis can pair conditions item by item. Aggregate metrics
+When a metric is computed per evaluated item (a question, an example, a document, a dataset and
+fold), also include "per_item": {"<item id>": {"<metric>": <finite number>, ...}, ...} in each
+entry, with ids unique across everything evaluated (e.g. "<dataset>/fold<k>"), so the analysis can
+pair conditions item by item. Never write two entries for the same (condition, seed). Aggregate metrics
 (e.g. accuracy over a test set) may be omitted from per_item."""
 
 MAX_ITEMS = 20_000
@@ -49,6 +50,7 @@ def validate_results(results: Any, design: dict[str, Any]) -> list[str]:
     metrics = design_metrics(design)
     seen_conditions: set[str] = set()
     seen_metrics: set[str] = set()
+    seen_pairs: set[tuple[Any, Any]] = set()
     for i, entry in enumerate(results["conditions"], start=1):
         if not isinstance(entry, dict):
             problems.append(f"conditions[{i}] is not an object")
@@ -62,6 +64,14 @@ def validate_results(results: Any, design: dict[str, Any]) -> list[str]:
             seen_conditions.add(name)
         if not isinstance(seed, int) or isinstance(seed, bool):
             problems.append(f"conditions[{i}].seed must be an integer")
+        elif (name, seed) in seen_pairs:
+            problems.append(
+                f"conditions[{i}] repeats condition {name!r} with seed {seed}: write exactly one entry per "
+                "(condition, seed), aggregating datasets or folds inside it, and give per_item ids that are "
+                "unique across datasets (e.g. '<dataset>/fold<k>')"
+            )
+        else:
+            seen_pairs.add((name, seed))
         if not isinstance(values, dict) or not values:
             problems.append(f"conditions[{i}].metrics must be a non-empty object")
             continue

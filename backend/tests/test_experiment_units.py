@@ -76,6 +76,10 @@ def test_missing_requirements_are_reported() -> None:
         "main.py",
     )
     assert seeds.seeds_set
+    ids = analyse({"main.py": 'd = "iris"\nk = 0\nkey = f"{d}/fold{k}"\n'}, "main.py")
+    assert ids.absolute_paths == []  # a "/" inside an f-string id is not a path (found live, Phase 9)
+    leading = analyse({"main.py": 'u = "x"\nopen(f"/home/{u}/.ssh/id_rsa")\n'}, "main.py")
+    assert leading.absolute_paths  # a path that starts with "/" is still caught
     local = analyse({"main.py": "import helpers\n", "helpers.py": "x = 1\n"}, "main.py")
     assert local.unknown_imports == []  # local modules are fine
 

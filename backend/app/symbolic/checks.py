@@ -741,7 +741,12 @@ def _metric_terms(metric: str) -> set[str]:
 
 
 def _sentences(text: str) -> list[str]:
-    return [s for s in re.split(r"(?<=[.;!?])\s+", text or "") if s.strip()]
+    # Full sentences only: a clause after ";" keeps the subject named earlier in the sentence.
+    return [s for s in re.split(r"(?<=[.!?])\s+", text or "") if s.strip()]
+
+
+def _sentence_case(text: str) -> str:
+    return text[:1].upper() + text[1:]
 
 
 def _positive_significance(sentence: str) -> bool:
@@ -921,7 +926,14 @@ _AUTHOR_YEAR = re.compile(
     r"\b[A-Z][A-Za-z'\-]+(?: et al\.)?,? \(?(?:19|20)\d{2}[a-z]?\)"
     r"|\(\s*[A-Z][A-Za-z'\-]+(?: et al\.)?,\s*(?:19|20)\d{2}"
 )
-_NUMBERED = re.compile(r"\[\d+(?:\s*[,–-]\s*\d+)*\]")
+_NUMBERED = re.compile(r"\[\d+(?:\.\d+)?(?:\s*[,–-]\s*\d+(?:\.\d+)?)*\]")
+
+
+def _is_interval(token: str) -> bool:
+    numbers = re.findall(r"\d+(?:\.\d+)?", token)
+    return any(n == "0" or "." in n for n in numbers)
+
+
 _EVIDENCE_LABEL = re.compile(r"(?<![\w-])E\d{1,3}\b")
 _SEARCH_BOUNDED = re.compile(
     r"no (?:prior|previous|existing|earlier) (?:work|research|stud(?:y|ies)|literature) (?:was |were )?found",
@@ -939,9 +951,11 @@ def report_citations_exist(d: Any, ctx: Mapping[str, Any], params: Mapping[str, 
     other: list[str] = []
     for name, text in texts.items():
         for pattern in (_AUTHOR_YEAR, _NUMBERED, _EVIDENCE_LABEL):
-            m = pattern.search(text or "")
-            if m:
+            for m in pattern.finditer(text or ""):
+                if pattern is _NUMBERED and _is_interval(m.group(0)):
+                    continue  # [0,1] is a range (e.g. min-max scaling), not a citation
                 other.append(f"{name}: {m.group(0)!r}")
+                break
     if unknown or other:
         parts = []
         if unknown:
@@ -990,12 +1004,13 @@ def report_sections_complete(d: Any, ctx: Mapping[str, Any], params: Mapping[str
     if abstract_words > int(params.get("max_abstract_words", 300)):
         problems.append(f"the abstract has {abstract_words} words")
     if problems:
-        return CheckResult(False, "; ".join(problems).capitalize() + ".", {"short": short})
+        return CheckResult(False, _sentence_case("; ".join(problems)) + ".", {"short": short})
     return CheckResult(True, "Title, abstract and all sections are present.")
 
 
 def report_significance_consistent(d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]) -> CheckResult:
     from app.agents.report import report_texts
+    from app.reports.references import CITATION
 
     comparisons: Mapping[str, Mapping[str, Any]] = ctx.get("comparisons") or {}
     significant = [c for c in comparisons.values() if c.get("significant")]
@@ -1006,6 +1021,8 @@ def report_significance_consistent(d: Any, ctx: Mapping[str, Any], params: Mappi
         for sentence in _sentences(text):
             if not _positive_significance(sentence):
                 continue
+            if CITATION.search(sentence):
+                continue  # a cited paper's own finding; REP-008 judges it against that paper's evidence
             low = sentence.lower()
             if not significant:
                 problems.append(f"{name}: {sentence[:120]!r} (no result was significant)")
@@ -1049,7 +1066,7 @@ def report_sections_cite(d: Any, ctx: Mapping[str, Any], params: Mapping[str, An
     if gap_keys and not gap_keys & set(cited_keys([d.research_gap])):
         problems.append(f"the gap section cites none of the gap's evidence ({', '.join(sorted(gap_keys))})")
     if problems:
-        return CheckResult(False, "; ".join(problems).capitalize() + ".")
+        return CheckResult(False, _sentence_case("; ".join(problems)) + ".")
     return CheckResult(True, f"Related work cites {len(related)} papers; the gap cites its evidence.")
 
 

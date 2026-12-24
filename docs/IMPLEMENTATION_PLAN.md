@@ -14,7 +14,7 @@ Status legend: ✅ Implemented & tested · 🟡 Partial · ⏳ Planned
 | 6. Experiment design, coding, sandbox | Design agent, Coding agent with KB citations, static checks, E2B sandbox | ✅ 2026-12-23 (live E2B run verified) |
 | 7. Results analysis | Statistics, charts, number-matching rule | ✅ 2026-12-23 (live-verified) |
 | 8. Report | Report agent, deterministic references, PDF/DOCX export | ✅ 2026-12-23 (live-verified through the final review) |
-| 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | 🟡 2026-12-23 (built and tested; live run pending) |
+| 9. Controller & energy | Bias/inconsistency detection, plan changes, rollback, energy dashboard | ✅ 2026-12-24 (live-verified on a new project) |
 | 10. Hardening & evaluation | Playwright E2E, security review, deployment, evaluation metrics | ⏳ |
 
 ## Phase 0 — Foundations (✅ complete)
@@ -223,7 +223,7 @@ exported PDF states the approval.
 evidence) pass every REP rule and need an evidence-entailment check; report prompts exceed Groq's
 free-tier request size, so Gemini writes them.
 
-## Phase 9 — Adaptive Research Controller and energy (🟡 built and tested; live run pending)
+## Phase 9 — Adaptive Research Controller and energy (✅ 2026-12-24)
 
 **Built**
 - Migration `…0900_controller_energy`: `controller_findings`, `energy_measurements`, sandbox CPU/memory.
@@ -242,4 +242,9 @@ free-tier request size, so Gemini writes them.
 
 **Verification:** backend 252 tests (+3 live E2B), frontend 86, including fault-injection tests (failing
 agent → retry → failure → resume; rollback). The Energy and Controller views render the live project's
-data. **Not yet run live:** a new run through the controller, the attribution judge and energy tracking.
+data. **Live (new project, k-NN feature scaling):** the controller reviewed a real literature review (no
+findings, correctly), sandbox usage and per-job energy were recorded, the attribution judge ran on every
+report draft, Groq accepted the smaller report prompt, and the run completed through an approved report.
+Six problems found on the way, five fixed with tests (see DEVELOPMENT_LOG.md). A plan-change proposal
+did not trigger live (healthy review); it is covered by the flow tests. **Open:** invented claims that
+carry no number or citation pass every rule.

@@ -389,3 +389,26 @@ def test_footer_states_the_review_status_truthfully() -> None:
     assert "has not been approved at the final review" in pending and "approved this report" not in pending
     approved = render_html(build_blocks({**_report(draft()), "status": "approved"}, with_figures=False))
     assert "The researcher approved this report at the final review." in approved
+
+
+def test_phase9_live_false_positives_are_gone() -> None:
+    """Found in the Phase 9 live report: valid sentences that REP-001/REP-004 rejected."""
+    interval = rules(draft(methodology=f"Min-max scaling maps each feature to [0,1] or [0.5, 1]. {FILLER}"))
+    assert interval["REP-001"].passed, interval["REP-001"].explanation
+    assert rules(draft(methodology=f"See [2, 3] for details. {FILLER}"))[
+        "REP-001"
+    ].blocking  # still a citation
+    cited = rules(
+        draft(
+            related_work=f"Prior work found that hybrid retrieval significantly improves recall [P1, P2]. {FILLER}"
+        )
+    )
+    assert cited["REP-004"].passed, cited["REP-004"].explanation  # the paper's finding; REP-008 checks it
+    clause = rules(
+        draft(
+            results=f"Precision fell from 0.55 to 0.479 (Table 1); the adjusted p-value was 0.0009 (significant). {FILLER}"
+        )
+    )
+    assert clause["REP-004"].passed, clause["REP-004"].explanation
+    weak = rules(draft(research_gap=f"A gap remains in the literature. {FILLER}"))
+    assert "(P2)" in weak["REP-006"].explanation  # keys keep their case in the message

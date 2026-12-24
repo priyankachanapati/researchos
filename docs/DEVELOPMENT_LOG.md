@@ -449,3 +449,40 @@ judge, and a report prompt about 40% smaller (first draft ≈ 3.4k tokens, revis
   coverage, 100% full text, 80% of sub-questions addressed), so no finding is shown, which is correct.
 - Energy tab on the live project: 207,936 measured tokens over 50 calls; 10 failed calls (Groq 413 ×3,
   404 ×2, invalid output ×2, rate limit ×1, Gemini 503 ×2) are surfaced as a recommendation.
+
+## 2026-12-24 — Phase 9 live run (new project: feature scaling for k-NN)
+
+The researcher chose a new project and allowed gates whose checks pass to be approved, stopping on
+anything wrong. Question: does feature standardization improve k-NN accuracy on small tabular datasets?
+
+- **Plan v1** (all PLAN rules) approved. **Literature:** 61 papers found, 8 verified and included, 6 of 8
+  in full text, 24 verified quotes. **Controller (live):** all 10 CTL rules passed on computed values
+  (largest venue 14%, 12% preprints, 2017–2026, 3 databases, 3 limitations + 1 contradiction, 100% of
+  sub-questions addressed, 75% citation coverage, 75% full text): no findings, no plan change.
+- **Gap:** #3 "Inconsistent conclusions about optimal scaler for k-NN" (inferred) selected as testable.
+- **Design v1** passed all DES rules but used `diabetes`, a regression dataset; revised to iris, wine,
+  breast_cancer, digits (v2) and approved.
+- **Code:** v1 wrote one entry per dataset for the same (condition, seed) (later entries would overwrite
+  earlier ones) and reused fold numbers as item ids across datasets. Platform fix: the results contract
+  now rejects a repeated (condition, seed). v2 put the seed in item ids (60 non-independent units);
+  CODE-004 also flagged "/fold" inside an f-string id as an absolute path (fixed: only a leading piece
+  counts). v3 exhausted its repairs under the old check and rewrote the code with invalid condition
+  names (blocked by CODEGATE-001). v4, with precise feedback, was correct (20 dataset×fold ids averaged
+  over seeds) and approved.
+- **Full run:** 8 s in E2B; sandbox CPU 1.65 s and peak memory 158 MB measured. **Analysis:**
+  standardization 0.967 and min-max 0.968 vs unscaled 0.894 accuracy, paired t-test over 20 units,
+  Holm-adjusted p = 0.024 for both; all RES rules passed after one repair.
+- **Report:** Groq accepted every report request (prompt trimming worked; no 413). The attribution
+  judge (REP-008) ran on every draft and judged all cited sentences supported. v1 failed REP-001/REP-004
+  on three false positives (fixed, with tests): an interval "[0,1]" read as a numbered citation; a cited
+  paper's own "significantly" read as a claim about this experiment; a clause after ";" losing the
+  metric named earlier. Reading v1 also found an invented result no rule can see (a scaler-vs-scaler
+  comparison that was never run), a test described as "per dataset", and Table 1 misdescribed; v2 fixed
+  all of these, passed all REP rules (1 sentence only partly supported) and was approved.
+- **Energy:** 12 worker jobs measured, 1,060 s, 1.12 Wh and 0.75 g CO₂e estimated (literature job 0.69
+  Wh); project total 207,225 tokens over 49 calls, 8 failed (Groq 413/rate limit, Gemini 503) and
+  recovered by fallback or the job retry.
+
+**Not exercised live:** a plan-change proposal (the review was healthy). It is covered by
+`test_controller_flow.py`. **Open:** invented claims without numbers or citations pass every rule; only
+the human review caught one.
