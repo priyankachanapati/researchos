@@ -1279,6 +1279,7 @@ def report_attributions_supported(d: Any, ctx: Mapping[str, Any], params: Mappin
             "review the citations yourself.",
             {"checked": False},
         )
+    judged = [a for a in judged if a.get("keys")]  # REP-008: sentences that cite papers
     unsupported = [a for a in judged if a["verdict"] == "unsupported"]
     partial = [a for a in judged if a["verdict"] == "partially"]
     if unsupported:
@@ -1298,3 +1299,38 @@ def report_attributions_supported(d: Any, ctx: Mapping[str, Any], params: Mappin
 
 
 CHECKS["report_attributions_supported"] = report_attributions_supported
+
+
+def report_experiment_claims_supported(
+    d: Any, ctx: Mapping[str, Any], params: Mapping[str, Any]
+) -> CheckResult:
+    judged = ctx.get("attributions")
+    if judged is None:
+        return CheckResult(
+            True,
+            "Statements about the experiment could not be judged this time (the judge was unavailable); "
+            "check them against the results yourself.",
+            {"checked": False},
+        )
+    statements = [a for a in judged if not a.get("keys")]
+    claims = [a for a in statements if a["verdict"] != "not_a_claim"]
+    unsupported = [a for a in claims if a["verdict"] == "unsupported"]
+    if unsupported:
+        listing = "; ".join(
+            f"{a['section']}: {a['sentence'][:110]!r} — {a['reason']}" for a in unsupported[:4]
+        )
+        return CheckResult(
+            False,
+            f"{len(unsupported)} statement(s) about the experiment are not in the record: {listing}.",
+            {"statements": statements},
+        )
+    partial = sum(1 for a in claims if a["verdict"] == "partially")
+    return CheckResult(
+        True,
+        f"{len(claims)} statement(s) about the experiment judged against the record; "
+        f"{partial} only partly supported.",
+        {"statements": statements, "checked": True},
+    )
+
+
+CHECKS["report_experiment_claims_supported"] = report_experiment_claims_supported

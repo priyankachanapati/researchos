@@ -243,3 +243,71 @@ def test_repeat_comparison_is_reported_per_metric() -> None:
     assert abs(timing["per_metric"]["latency_ms"]["max_rel_difference"] - 0.1) < 1e-9
     short = compare_results(results(3.0), {"conditions": results(3.0)["conditions"][:2]})
     assert short["missing_in_repeat"] == 4 and not short["reproduced"]
+
+
+def test_experiment_claim_check_uses_computed_facts_only() -> None:
+    """REP-009 (Phase 10): the record holds what was computed, never model-written prose."""
+    from app.agents.attribution import _record
+
+    ctx = {
+        **CTX,
+        "design": {
+            **CTX["design"],
+            "methodology": ["Train k-NN with k=5.", "For each dataset, run paired t-tests (α=0.05)."],
+        },
+        "analysis": {
+            **CTX["analysis"],
+            "interpretation": {"limitations": ["The two scalers were statistically indistinguishable."]},
+        },
+    }
+    record = _record(ctx)
+    assert record["setup"] == ["Train k-NN with k=5."]  # planned statistics left out
+    assert "indistinguishable" not in json.dumps(record)  # analysis prose left out
+    assert "never compared with each other" in record["how_tests_were_computed"]
+    assert {c["id"] for c in record["tests_actually_computed"]} == {
+        c["id"] for c in CTX["analysis"]["statistics"]["comparisons"]
+    }
+    texts = {
+        "results": "Precision fell [P1]. The scalers did not differ. ",
+        "introduction": "Retrieval matters.",
+    }
+    kinds = [(s.section, bool(s.keys)) for s in cited_sentences(texts, experiment=True)]
+    assert kinds == [("results", True), ("results", False)]  # introduction is not an experiment section
+
+
+def test_rep009_blocks_statements_not_in_the_record() -> None:
+    from app.orchestration.report_stage import rule_context
+
+    d = draft()
+
+    def rep9(judged: Any) -> Any:
+        (e,) = [
+            e
+            for e in ENGINE.evaluate("report", d, {**rule_context(CTX), "attributions": judged})
+            if e.rule.id == "REP-009"
+        ]
+        return e
+
+    stmt = {"section": "results", "keys": [], "reason": "r"}
+    assert rep9(
+        [
+            {
+                **stmt,
+                "sentence": "The two scalers did not differ.",
+                "verdict": "unsupported",
+                "reason": "no such test",
+            }
+        ]
+    ).blocking
+    ok = rep9(
+        [
+            {**stmt, "sentence": "Accuracy rose.", "verdict": "supported"},
+            {**stmt, "sentence": "Future work.", "verdict": "not_a_claim"},
+        ]
+    )
+    assert ok.passed and "1 statement(s)" in ok.explanation
+    assert rep9(None).passed and "could not be judged" in rep9(None).explanation
+    cited_only = [
+        {"section": "related_work", "keys": ["P1"], "sentence": "x", "verdict": "unsupported", "reason": "r"}
+    ]
+    assert rep9(cited_only).passed  # cited sentences belong to REP-008

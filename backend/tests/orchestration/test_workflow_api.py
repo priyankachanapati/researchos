@@ -189,7 +189,7 @@ async def test_full_flow_over_http(
         refs = rep["report"]["references_list"]
         assert refs and [r["number"] for r in refs] == list(range(1, len(refs) + 1))
         assert "[1" in rep["numbered"]["related_work"] and "[P" not in rep["numbered"]["related_work"]
-        assert {e["rule_id"] for e in rep["evaluations"]} == {f"REP-00{i}" for i in range(1, 9)}
+        assert {e["rule_id"] for e in rep["evaluations"]} == {f"REP-00{i}" for i in range(1, 10)}
         assert rep["provenance"]["code_version"] == 1 and rep["statistics"]["comparisons"]
         pdf = await api.get(f"/v1/reports/{reports[0]['id']}/export", params={"format": "pdf"}, headers=h)
         assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")

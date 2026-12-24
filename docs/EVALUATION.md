@@ -75,7 +75,12 @@ runs predate energy tracking). "unassigned": model calls not tied to a stage (no
 - **Traceability is mechanical, not semantic.** Reading the reports found errors that score as traced:
   project A's first report attributed findings to the wrong papers (fixed before REP-008 existed), and
   project B's first report described a scaler-vs-scaler comparison that was never run. Both were caught
-  at the human final review. A claim that carries no number and no citation is not checked by any rule.
+  at the human final review. Since Phase 10, REP-009 checks such claims against the computed record:
+  re-judging the five live reports, it fails exactly project B's first report on the 5 sentences that
+  stated the invented comparison, the "per dataset" test and a wrong table description, flags one
+  overstatement in project A's first report ("claim-level faithfulness" when only proxies were
+  measured), and passes all three approved reports. It is a model judgement, so it is a second check,
+  not a replacement for the human review.
 - **Repeatability:** the deterministic parts (statistics from results.json, report rendering) reproduce
   exactly. Re-running the approved experiment in a fresh sandbox reproduced every quality metric exactly
   (accuracy, coverage@10, precision@10); latency, a measurement of the machine, varied by up to 7.5%. The

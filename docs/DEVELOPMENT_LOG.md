@@ -486,3 +486,22 @@ anything wrong. Question: does feature standardization improve k-NN accuracy on 
 **Not exercised live:** a plan-change proposal (the review was healthy). It is covered by
 `test_controller_flow.py`. **Open:** invented claims without numbers or citations pass every rule; only
 the human review caught one.
+
+## 2026-12-24 — Phase 10: evaluation, and REP-009 for invented experiment claims
+
+**Researcher's decisions:** backend on Render; the assistant creates a private GitHub repo, pushes and
+applies Supabase migrations, asking before each step.
+
+**Evaluation** (`app/evaluation/`, `docs/EVALUATION.md`): traceability 100% (A) and 96.7% (B); statistics
+and report rendering reproduce exactly; re-running each approved experiment in a fresh sandbox reproduced
+every quality metric exactly (A: coverage and precision 12/12; B: accuracy 9/9), latency varied up to 7.5%.
+A metric first named "gate decisions by a human" was renamed "gates decided explicitly": in project B
+the assistant decided gates on the researcher's instruction.
+
+**REP-009:** the same judge call now checks uncited statements about the experiment against the record.
+First attempt failed honestly: re-judging project B's first report passed the invented scaler
+comparison, because the record included the analysis' own prose, which contained the same invention, and
+the design's planned "per dataset" test. The record now holds computed facts only (conditions, datasets,
+set-up steps without planned statistics, the complete list of tests computed, table contents). Re-judged
+live: B v1 fails on exactly its 5 bad sentences, A v1 on one real overstatement; all approved reports pass.
+The larger judge prompt exceeds Groq's free-tier request size, so Gemini answers it.

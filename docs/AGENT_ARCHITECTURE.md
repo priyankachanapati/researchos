@@ -321,6 +321,7 @@ rule trace. `GET /v1/rules` publishes the catalogue.
 | REP-005 | error | No novelty claims (a search-bounded "no prior work was found" is allowed) |
 | REP-006, REP-007 | warning | Related work cites ≥ 2 papers and the gap section its evidence; the analysis passed its rules |
 | REP-008 | error | Every cited sentence is judged supported (or partly) by the cited papers' verified evidence (model judge, one call per draft) |
+| REP-009 | error | Every uncited statement about the experiment (abstract, methodology, results, discussion, conclusion) is judged supported by the computed record: conditions, datasets, set-up steps, the complete list of tests actually computed, what the tables contain. Model-written prose (the analysis' interpretation, the design's planned statistics) is deliberately left out of that record. Same judge call as REP-008 |
 | CTL-BIAS-001…006 | warning | Venue, author, preprint, year concentration; positive-results-only; single database |
 | CTL-QUAL-001 | error | ≥ 6 included papers (proposes a plan change) |
 | CTL-QUAL-002, 003 | warning | Claims cite ≥ 50% of papers; ≥ 50% read in full text |
