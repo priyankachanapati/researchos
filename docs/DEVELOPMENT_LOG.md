@@ -505,3 +505,19 @@ the design's planned "per dataset" test. The record now holds computed facts onl
 set-up steps without planned statistics, the complete list of tests computed, table contents). Re-judged
 live: B v1 fails on exactly its 5 bad sentences, A v1 on one real overstatement; all approved reports pass.
 The larger judge prompt exceeds Groq's free-tier request size, so Gemini answers it.
+
+## 2026-12-24 — Phase 10: hardening, deployment files, security review
+
+- **Hardening:** two-tier per-user rate limits (429 + Retry-After), per-user run/day/token limits, kill
+  switch (`AGENTS_ENABLED`), security headers on the website and the API. Tested over HTTP and on Postgres.
+- **Deployment files:** `backend/Dockerfile` (one image for API and worker; WeasyPrint libraries, models
+  baked in, non-root) and `render.yaml` (Blueprint: web service + background worker, Singapore, all secrets
+  `sync: false`); DEPLOYMENT_GUIDE §5 rewritten for Render, including copying the KB tables to Supabase.
+  The image was built and smoke-tested locally (health 200, headers present, WeasyPrint loads).
+- **Incident:** the local image build filled Docker Desktop's virtual disk; the development Postgres
+  container could not restart ("No space left on device") and the worker stopped. The database lives on a
+  volume, so nothing was lost: removing the 4.6 GB local image freed the space and the data checked intact
+  (2 projects, 5 reports, 7,756 KB chunks). Docker's build cache (about 20 GB, shared with other projects
+  on this Mac) was not touched.
+- **Security review:** see SECURITY_DOCUMENTATION.md. pip-audit found wcmatch (fixed by upgrading E2B to
+  2.68.1, live sandbox tests 3/3) and Pillow (no fix released; not reachable from ResearchOS; accepted).

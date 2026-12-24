@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import APIRouter, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -84,6 +85,16 @@ def create_app(
     )
 
     app.state.settings = settings
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next: Any) -> Any:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Cache-Control", "no-store")  # API data is per user
+        return response
+
     app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     app.state.expensive_limiter = RateLimiter(settings.expensive_rate_limit_per_minute)
     app.state.rules = default_engine()

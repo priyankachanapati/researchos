@@ -140,6 +140,25 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
 - **Kill switch:** `AGENTS_ENABLED=false` makes new runs return 503 and the worker stop claiming jobs
   (queued jobs wait); everything already stored stays readable.
 
+## Security review (Phase 10, 2026-12-24)
+- **Code scan:** no SQL built from strings (all queries through SQLAlchemy expressions or bound
+  parameters); no `dangerouslySetInnerHTML`; no server-only environment variables in client code; no
+  keys in tracked files; every model-written text is escaped before rendering (report HTML/PDF, KB answers).
+- **Headers:** the website sends `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `X-Frame-Options:
+  DENY`, a `Permissions-Policy` and a CSP limited to `frame-ancestors 'none'; object-src 'none';
+  base-uri 'self'` (a full script CSP is not set because Clerk loads scripts from its own domains); the API
+  sends `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+- **Dependencies:** `npm audit --omit=dev`: 0 vulnerabilities. `pip-audit` on the locked backend
+  dependencies: wcmatch 12.0.4 (CVE-2026-141598, glob denial of service) removed by upgrading E2B to
+  2.68.1, which no longer depends on it (sandbox tests re-run live: 3/3). **Open, accepted:** Pillow
+  13.0.0, CVE-2026-137940 (crash in `ImageMath` integer division on a crafted TIFF), no fixed release
+  yet. ResearchOS never opens user-supplied images or uses `ImageMath`: Pillow only handles the PNGs that
+  matplotlib draws from computed statistics. Re-check when a fix is released.
+- **Container:** non-root user, no secrets in the image, secrets only from the host's environment.
+- **Known residual risks:** PDF fetching resolves DNS before connecting (rebinding window, Phase 0 note);
+  rate limits are per API process; model-judged checks (REP-008/009) can err and stay a second line
+  behind the human final review.
+
 ## Required Clerk configuration
 Clerk Dashboard → Sessions → Customize session token:
 ```json
