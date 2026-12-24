@@ -56,11 +56,14 @@ async def main() -> None:
         ) as runner,
     ):
         logger.info("worker %s ready (model: %s)", worker_id, getattr(llm, "model", "none"))
+        if not settings.agents_enabled:
+            logger.warning("AGENTS_ENABLED=false: the worker will not claim jobs")
         while not stop.is_set():
             reclaimed = await jobs.reclaim_stale(db)
             if reclaimed:
                 logger.warning("reclaimed jobs with expired leases: %s", reclaimed)
-            job = await jobs.claim(db, worker_id)
+            # kill switch: AGENTS_ENABLED=false leaves queued jobs untouched until it is switched back on
+            job = await jobs.claim(db, worker_id) if settings.agents_enabled else None
             if job is None:
                 try:
                     await asyncio.wait_for(stop.wait(), timeout=POLL_SECONDS)

@@ -7,13 +7,13 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.api.deps import DB, CurrentUser
-from app.api.v1.workflows import _http
+from app.api.deps import DB, CurrentUser, ExpensiveUser
+from app.api.v1.workflows import _http, start_options
 from app.db import repositories as repo
 from app.db.models import ControllerFinding
 from app.energy.summary import project_summary
 from app.orchestration import service
-from app.orchestration.service import StartOptions, WorkflowError
+from app.orchestration.service import WorkflowError
 from app.schemas.workflow import RunOut
 
 router = APIRouter(tags=["controller"])
@@ -93,11 +93,10 @@ async def update_finding(finding_id: uuid.UUID, body: FindingUpdate, user: Curre
 
 @router.post("/projects/{project_id}/rollback", response_model=RunOut, status_code=status.HTTP_201_CREATED)
 async def rollback(
-    project_id: uuid.UUID, body: RollbackIn, request: Request, user: CurrentUser, db: DB
+    project_id: uuid.UUID, body: RollbackIn, request: Request, user: ExpensiveUser, db: DB
 ) -> RunOut:
     """Supersede approvals after `to` (nothing is deleted) and start a run there."""
-    llm = request.app.state.llm
-    opts = StartOptions(agent_model=llm.model if llm else "none", llm_configured=llm is not None)
+    opts = start_options(request)
     try:
         run = await service.rollback(db, user, project_id, opts, body.to)
     except WorkflowError as exc:

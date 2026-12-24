@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 
-from app.api.deps import DB, CurrentUser
+from app.api.deps import DB, CurrentUser, ExpensiveUser
 from app.db import repositories as repo
 from app.db.models import KBSource, RagQuery
 from app.rag.confidence import assess
@@ -46,7 +46,7 @@ async def kb_status(request: Request, user: CurrentUser, db: DB) -> KBStatus:
 
 
 @router.post("/search", response_model=SearchResponse)
-async def search(body: SearchRequest, request: Request, user: CurrentUser, db: DB) -> SearchResponse:
+async def search(body: SearchRequest, request: Request, user: ExpensiveUser, db: DB) -> SearchResponse:
     """Retrieval only: hybrid search + rerank, with every score exposed. No LLM call."""
     svc = _service(request)
     async with db.user_transaction(user) as s:
@@ -61,7 +61,7 @@ async def search(body: SearchRequest, request: Request, user: CurrentUser, db: D
 
 
 @router.post("/ask", response_model=AskResponse, status_code=status.HTTP_201_CREATED)
-async def ask(body: AskRequest, request: Request, user: CurrentUser, db: DB) -> AskResponse:
+async def ask(body: AskRequest, request: Request, user: ExpensiveUser, db: DB) -> AskResponse:
     """Grounded answer with validated citations, or a refusal when evidence is insufficient."""
     svc = _service(request)
     started = time.perf_counter()

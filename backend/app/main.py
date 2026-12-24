@@ -24,6 +24,7 @@ from app.api.v1 import (
 )
 from app.core.auth import ClerkJWTVerifier, build_jwks_client
 from app.core.config import Settings, build_llm, get_settings
+from app.core.ratelimit import RateLimiter
 from app.db.session import Database, create_engine
 from app.rag.service import KnowledgeService
 from app.symbolic.engine import default_engine
@@ -83,6 +84,8 @@ def create_app(
     )
 
     app.state.settings = settings
+    app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
+    app.state.expensive_limiter = RateLimiter(settings.expensive_rate_limit_per_minute)
     app.state.rules = default_engine()
     app.state.llm = build_llm(settings)  # Groq → Gemini chain, or None without keys
 

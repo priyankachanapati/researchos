@@ -7,7 +7,7 @@ from anyio import to_thread
 from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import select, text
 
-from app.api.deps import DB, CurrentUser
+from app.api.deps import DB, CurrentUser, ExpensiveUser
 from app.db import repositories as repo
 from app.db.models import (
     Approval,
@@ -240,7 +240,7 @@ async def synthesis_detail(
 
 @router.post("/projects/{project_id}/evidence/search", response_model=list[EvidencePassage])
 async def evidence_search(
-    project_id: uuid.UUID, body: EvidenceSearchIn, request: Request, user: CurrentUser, db: DB
+    project_id: uuid.UUID, body: EvidenceSearchIn, request: Request, user: ExpensiveUser, db: DB
 ) -> list[EvidencePassage]:
     """Hybrid search over this project's included papers only (Corpus B)."""
     embedder, _ = await request.app.state.kb.models()

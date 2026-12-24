@@ -50,6 +50,9 @@ Never commit real values. `.env*` files are git-ignored, and only `*.env.example
 | `ENERGY_COUNTRY_ISO` | no | Grid carbon intensity for CodeCarbon (ISO 3166-1 alpha-3, default `IND`) |
 | `RUN_TOKEN_BUDGET` | no | Model tokens per run before the next stage refuses to start (BUDGET-001), default 500000 |
 | `MAX_PLAN_CHANGES` | no | Controller plan-change proposals per run (default 2; 0 = findings only) |
+| `AGENTS_ENABLED` | no | Kill switch; `false` = no new runs (503) and the worker claims no jobs. Default `true` |
+| `RATE_LIMIT_PER_MINUTE` / `EXPENSIVE_RATE_LIMIT_PER_MINUTE` | no | Per-user request limits (default 240 / 20; 0 = off) |
+| `MAX_ACTIVE_RUNS_PER_USER` / `MAX_RUNS_PER_USER_PER_DAY` / `MAX_TOKENS_PER_USER_PER_DAY` | no | Per-user run and model-spend limits (default 2 / 30 / 2000000) |
 | `WEASYPRINT_LIB_DIR` | no (macOS only) | Where Homebrew's pango/gobject live for PDF export; default `/opt/homebrew/lib`. Not used on Linux |
 | `LLM_TIMEOUT_S` | no | Per-request timeout, default 120 |
 | `LLM_MAX_OUTPUT_TOKENS` | no | Default 8192 |

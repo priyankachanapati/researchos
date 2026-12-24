@@ -8,11 +8,11 @@ make directly (runs, jobs, plans) then happen in a system transaction attributed
 import random
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.agents.planning import ResearchPlanDraft, required_stages
@@ -57,6 +57,65 @@ class WorkflowError(Exception):
 class StartOptions:
     agent_model: str
     llm_configured: bool
+    agents_enabled: bool = True  # kill switch
+    max_active_runs_per_user: int = 0  # 0 = no limit (tests); the API passes the configured limits
+    max_runs_per_user_per_day: int = 0
+    max_tokens_per_user_per_day: int = 0
+
+
+async def check_user_limits(s: Any, user: AuthenticatedUser, opts: StartOptions) -> None:
+    """Per-user limits on runs and model spend (SECURITY_DOCUMENTATION.md, Phase 10)."""
+    since = datetime.now(UTC) - timedelta(days=1)
+    if opts.max_active_runs_per_user:
+        active = int(
+            await s.scalar(
+                select(func.count())
+                .select_from(WorkflowRun)
+                .where(WorkflowRun.owner_id == user.user_id, WorkflowRun.status.in_(ACTIVE_RUN_STATUSES))
+            )
+            or 0
+        )
+        if active >= opts.max_active_runs_per_user:
+            raise WorkflowError(
+                429,
+                f"You already have {active} active run(s) (limit {opts.max_active_runs_per_user}); "
+                "finish or cancel one first.",
+            )
+    if opts.max_runs_per_user_per_day:
+        today = int(
+            await s.scalar(
+                select(func.count())
+                .select_from(WorkflowRun)
+                .where(WorkflowRun.owner_id == user.user_id, WorkflowRun.created_at >= since)
+            )
+            or 0
+        )
+        if today >= opts.max_runs_per_user_per_day:
+            raise WorkflowError(
+                429, f"Daily run limit reached ({opts.max_runs_per_user_per_day} runs in 24 hours)."
+            )
+    if opts.max_tokens_per_user_per_day:
+        from app.db.models import LLMCall
+
+        used = int(
+            await s.scalar(
+                select(
+                    func.coalesce(
+                        func.sum(
+                            func.coalesce(LLMCall.input_tokens, 0) + func.coalesce(LLMCall.output_tokens, 0)
+                        ),
+                        0,
+                    )
+                ).where(LLMCall.owner_id == user.user_id, LLMCall.created_at >= since)
+            )
+            or 0
+        )
+        if used >= opts.max_tokens_per_user_per_day:
+            raise WorkflowError(
+                429,
+                f"Daily model budget reached ({used:,} of {opts.max_tokens_per_user_per_day:,} tokens "
+                "in 24 hours).",
+            )
 
 
 StartFrom = Literal["auto", "planning", "literature", "gaps", "design", "coding", "analysis", "report"]
@@ -192,6 +251,8 @@ async def start_run(
     opts: StartOptions,
     start_from: StartFrom = "auto",
 ) -> WorkflowRun:
+    if not opts.agents_enabled:
+        raise WorkflowError(503, "Research agents are paused by the administrator; try again later.")
     if not opts.llm_configured:
         raise WorkflowError(
             503, "Agents are not configured on this server (set GROQ_API_KEY and/or GEMINI_API_KEY)."
@@ -215,6 +276,7 @@ async def start_run(
             raise WorkflowError(
                 409, "A workflow is already running for this project.", {"run_id": str(active)}
             )
+        await check_user_limits(s, user, opts)
         approved = await approved_plan_for(s, project_id, question.version)
         synthesis = await synthesis_for(s, project_id, question.version) if approved else None
         gap_set = await selected_gap_for(s, project_id, question.version) if synthesis else None

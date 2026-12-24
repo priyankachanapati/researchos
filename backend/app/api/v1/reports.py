@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 from sqlalchemy import select
 
 from app.agents.report import SECTIONS
-from app.api.deps import DB, CurrentUser
+from app.api.deps import DB, CurrentUser, ExpensiveUser
 from app.api.v1.experiments import _rules
 from app.db import repositories as repo
 from app.db.models import Approval, Project, Report, RuleEvaluationRow
@@ -82,7 +82,7 @@ async def report_detail(report_id: uuid.UUID, request: Request, user: CurrentUse
 
 @router.get("/reports/{report_id}/export")
 async def export_report(
-    report_id: uuid.UUID, user: CurrentUser, db: DB, format: Literal["pdf", "docx"] = "pdf"
+    report_id: uuid.UUID, user: ExpensiveUser, db: DB, format: Literal["pdf", "docx"] = "pdf"
 ) -> Response:
     async with db.user_transaction(user) as s:
         row = await s.get(Report, report_id)

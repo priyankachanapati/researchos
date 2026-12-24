@@ -80,6 +80,13 @@ class Settings(BaseSettings):
     energy_country_iso: str = "IND"  # grid carbon intensity used by CodeCarbon
     run_token_budget: int = 500_000  # model tokens per run before a stage refuses to start
     max_plan_changes: int = 2  # controller plan-change proposals per run (0 = findings only)
+    # Hardening (Phase 10)
+    agents_enabled: bool = True  # kill switch: false = no new runs, the worker claims no jobs
+    rate_limit_per_minute: int = 240  # authenticated requests per user per minute (0 = off)
+    expensive_rate_limit_per_minute: int = 20  # model calls, searches, runs, exports per user per minute
+    max_active_runs_per_user: int = 2
+    max_runs_per_user_per_day: int = 30
+    max_tokens_per_user_per_day: int = 2_000_000  # model tokens across all of a user's runs
 
     _split_parties = field_validator("clerk_authorized_parties", mode="before")(_split_csv)
     _split_origins = field_validator("cors_origins", mode="before")(_split_csv)

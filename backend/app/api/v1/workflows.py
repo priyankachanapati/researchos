@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 
-from app.api.deps import DB, CurrentUser
+from app.api.deps import DB, CurrentUser, ExpensiveUser
 from app.db import repositories as repo
 from app.db.models import (
     AgentEvent,
@@ -46,6 +46,18 @@ def _rules(request: Request) -> RuleEngine:
     return engine
 
 
+def start_options(request: Request) -> StartOptions:
+    llm, settings = request.app.state.llm, request.app.state.settings
+    return StartOptions(
+        agent_model=llm.model if llm else "none",
+        llm_configured=llm is not None,
+        agents_enabled=settings.agents_enabled,
+        max_active_runs_per_user=settings.max_active_runs_per_user,
+        max_runs_per_user_per_day=settings.max_runs_per_user_per_day,
+        max_tokens_per_user_per_day=settings.max_tokens_per_user_per_day,
+    )
+
+
 def _http(exc: WorkflowError) -> HTTPException:
     detail = exc.message if exc.details is None else {"message": exc.message, "details": exc.details}
     return HTTPException(exc.status_code, detail)
@@ -72,12 +84,11 @@ async def rule_catalogue(request: Request, user: CurrentUser) -> list[RuleOut]:
 
 @router.post("/projects/{project_id}/runs", response_model=RunOut, status_code=status.HTTP_201_CREATED)
 async def start_run(
-    project_id: uuid.UUID, request: Request, user: CurrentUser, db: DB, body: StartRunIn | None = None
+    project_id: uuid.UUID, request: Request, user: ExpensiveUser, db: DB, body: StartRunIn | None = None
 ) -> RunOut:
     """Start a run. `start_from` "auto" continues from the approved plan when one exists for the
     current question version; otherwise planning starts."""
-    llm = request.app.state.llm
-    opts = StartOptions(agent_model=llm.model if llm else "none", llm_configured=llm is not None)
+    opts = start_options(request)
     try:
         run = await service.start_run(db, user, project_id, opts, (body or StartRunIn()).start_from)
     except WorkflowError as exc:

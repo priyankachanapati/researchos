@@ -128,6 +128,18 @@ actor taken from the verified JWT. `audit_log` rejects UPDATE, DELETE and TRUNCA
   secret or file access beyond writing `_researchos_usage.json` in the working directory.
 - CodeCarbon runs offline (`OfflineEmissionsTracker`, no API calls, no files written).
 
+## Abuse and cost limits (Phase 10)
+- **Rate limits per user** (sliding 60 s window, `app/core/ratelimit.py`): every authenticated request
+  counts against `RATE_LIMIT_PER_MINUTE` (240); model calls, searches, starting runs, rollback and exports
+  also count against `EXPENSIVE_RATE_LIMIT_PER_MINUTE` (20). Over the limit: 429 with `Retry-After`.
+  Authentication runs first, so anonymous floods are rejected at 401 without touching the database.
+  The window is per API process: with N instances the effective limit is N×; the deployment runs one.
+- **Runs and model spend per user:** at most `MAX_ACTIVE_RUNS_PER_USER` (2) active runs,
+  `MAX_RUNS_PER_USER_PER_DAY` (30) runs and `MAX_TOKENS_PER_USER_PER_DAY` (2,000,000) model tokens in 24
+  hours (429 with the reason); per run, BUDGET-001 (`RUN_TOKEN_BUDGET`).
+- **Kill switch:** `AGENTS_ENABLED=false` makes new runs return 503 and the worker stop claiming jobs
+  (queued jobs wait); everything already stored stays readable.
+
 ## Required Clerk configuration
 Clerk Dashboard → Sessions → Customize session token:
 ```json
@@ -138,6 +150,6 @@ Enable the Supabase integration in Clerk and add Clerk as a third-party auth pro
 (needed only if browser-side Supabase Realtime is adopted; Phase 3 uses authenticated API polling).
 
 ## Known gaps (tracked)
-- Rate limiting on the API → Phase 10.
+- Rate limiting on the API → done in Phase 10 (in process; see "Abuse and cost limits").
 - Prompt-injection hardening for retrieved papers → Phase 4 (done: data blocks, no tools).
-- Per-user limits on runs and model spend → Phase 10.
+- Per-user limits on runs and model spend → done in Phase 10.
