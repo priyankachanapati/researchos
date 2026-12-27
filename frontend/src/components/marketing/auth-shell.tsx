@@ -1,41 +1,37 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
-import { Diamond } from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
 
 const POINTS = [
-  "Evidence with citations, passages and confidence scores",
-  "Neuro-symbolic checks you can inspect",
-  "Your approval at every critical checkpoint",
+  { text: "Every claim links to the passage it came from", stamp: false },
+  { text: "Readable rules check what the models produce", stamp: false },
+  { text: "Nothing passes a checkpoint without your approval", stamp: true },
 ];
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <main className="grid min-h-svh flex-1 lg:grid-cols-[1.05fr_1fr]">
-      <section className="relative hidden overflow-hidden border-r bg-sidebar lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div aria-hidden className="bg-grid absolute inset-0 opacity-70 [mask-image:radial-gradient(ellipse_at_30%_40%,black,transparent_75%)]" />
-        <div
-          aria-hidden
-          className="absolute -top-40 -left-40 size-[520px] rounded-full bg-primary/15 blur-3xl"
-        />
-        <Link href="/" className="relative">
+      <section className="hidden border-r bg-sidebar lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <Link href="/">
           <Wordmark />
         </Link>
-        <div className="relative max-w-md space-y-6">
-          <h2 className="font-serif text-4xl leading-[1.1] tracking-tight text-balance">
-            Research that shows its work.
-          </h2>
-          <ul className="space-y-3 text-sm text-muted-foreground">
+        <div className="max-w-md">
+          <h2 className="font-display text-6xl text-balance">Research that shows its work.</h2>
+          <ul className="relative mt-10 space-y-5">
+            <span aria-hidden className="absolute top-2 bottom-2 left-[5px] w-[3px] rounded-full bg-primary" />
             {POINTS.map((p) => (
-              <li key={p} className="flex items-center gap-2.5">
-                <Diamond className="size-3 shrink-0 fill-primary text-primary" /> {p}
+              <li key={p.text} className="relative flex items-center gap-4">
+                {p.stamp ? (
+                  <span aria-hidden className="ml-px size-[11px] shrink-0 rotate-45 rounded-[2px] bg-stamp ring-[3px] ring-sidebar" />
+                ) : (
+                  <span aria-hidden className="ml-[1.5px] size-[10px] shrink-0 rounded-full bg-primary ring-[3px] ring-sidebar" />
+                )}
+                <span className="text-muted-foreground">{p.text}</span>
               </li>
             ))}
           </ul>
         </div>
-        <p className="relative text-xs text-muted-foreground">
-          Major Project · Dept. of CSIT · MVGR College of Engineering (A)
-        </p>
+        <p className="text-sm text-muted-foreground">Major Project, Dept. of CSIT, MVGR College of Engineering (A)</p>
       </section>
       <section className="flex flex-col items-center justify-center gap-8 px-6 py-12">
         <Link href="/" className="lg:hidden">

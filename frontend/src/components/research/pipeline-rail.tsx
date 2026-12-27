@@ -1,4 +1,3 @@
-import { Diamond } from "lucide-react";
 import type { ResearchStage } from "@/lib/api";
 import { STAGES, stageIndex } from "@/lib/research";
 import { cn } from "@/lib/utils";
@@ -31,35 +30,51 @@ export function PipelineRail({
   const skipped = new Set<ResearchStage>(domain === "general" ? ["experiment_design", "coding", "results"] : []);
 
   return (
-    <ol className={cn("space-y-1", className)} aria-label="Research pipeline">
+    <ol className={cn(className)} aria-label="Research pipeline">
       {STAGES.map((stage, i) => {
         const state: StageState = i <= done || i < current ? "done" : i === current ? "current" : "upcoming";
         const isSkipped = skipped.has(stage.id);
+        const awaiting = state === "current" && waiting;
+        const last = i === STAGES.length - 1;
         return (
-          <li key={stage.id}>
+          <li key={stage.id} className="relative">
+            {/* the spine: blue where the run has passed */}
+            {!last && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute top-10 bottom-0 left-[23px] w-[3px] -translate-x-1/2 rounded-full",
+                  state === "done" ? "glow-fill" : "bg-border",
+                )}
+              />
+            )}
             <div
               className={cn(
-                "group flex items-start gap-3 rounded-lg px-2.5 py-2.5",
-                state === "current" && "bg-accent",
+                "relative flex items-start gap-3 rounded-lg px-2.5 py-2.5",
+                state === "current" && (awaiting ? "bg-stamp-wash" : "bg-accent"),
                 isSkipped && "opacity-45",
               )}
             >
-              <div className="flex flex-col items-center">
-                <span
-                  className={cn(
-                    "flex size-7 items-center justify-center rounded-md border text-muted-foreground [&_svg]:size-3.5",
-                    state === "done" && "border-success/40 bg-success/10 text-success",
-                    state === "current" && "border-primary/40 bg-primary text-primary-foreground",
-                  )}
-                >
-                  <stage.icon />
-                </span>
-              </div>
+              <span
+                className={cn(
+                  "relative z-10 flex size-7 shrink-0 items-center justify-center rounded-full border bg-card text-muted-foreground [&_svg]:size-3.5",
+                  state === "done" && "border-primary bg-primary text-primary-foreground shadow-[0_0_14px_-2px_rgb(var(--glow)/70%)]",
+                  state === "current" && !awaiting && "border-primary text-primary ring-4 ring-primary/15 motion-safe:animate-pulse",
+                  awaiting && "border-stamp text-stamp-ink ring-4 ring-stamp/20",
+                )}
+              >
+                <stage.icon />
+              </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-[0.65rem] text-muted-foreground tabular">{String(i + 1).padStart(2, "0")}</span>
+                <div className="flex items-baseline gap-2">
                   <span className="text-sm font-medium">{stage.name}</span>
-                  <span className="ml-auto text-[0.7rem] text-muted-foreground">
+                  <span
+                    className={cn(
+                      "ml-auto text-xs text-muted-foreground",
+                      awaiting && "font-medium text-stamp-ink",
+                      state === "current" && !awaiting && "font-medium text-primary",
+                    )}
+                  >
                     {isSkipped
                       ? "Not in this workflow"
                       : state === "done"
@@ -73,8 +88,14 @@ export function PipelineRail({
                 </div>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{stage.summary}</p>
                 {stage.gate && !isSkipped && (
-                  <p className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-dashed px-1.5 py-0.5 text-[0.7rem] text-muted-foreground">
-                    <Diamond className="size-2.5 fill-current text-primary" /> Human checkpoint: {stage.gate}
+                  <p
+                    className={cn(
+                      "mt-1.5 inline-flex items-center gap-1.5 rounded-[3px] px-1.5 py-0.5 text-xs",
+                      awaiting ? "bg-stamp-ink text-white dark:text-background" : "bg-stamp-wash text-stamp-ink",
+                    )}
+                  >
+                    <span aria-hidden className={cn("size-2 rotate-45 rounded-[1px]", awaiting ? "bg-current" : "bg-stamp")} />
+                    Human checkpoint: {stage.gate}
                   </p>
                 )}
               </div>

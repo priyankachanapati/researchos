@@ -77,7 +77,7 @@ export function ProjectFrame({ children }: { children: (data: ProjectFrameData) 
                 <StatusBadge status={p.status} />
                 <span className="text-xs text-muted-foreground">{DOMAIN_META[p.domain].label}</span>
               </div>
-              <h1 className="text-2xl font-semibold tracking-tight text-balance md:text-3xl">{p.title}</h1>
+              <h1 className="font-display text-[2.4rem] text-balance md:text-5xl">{p.title}</h1>
               {p.description && (
                 <p className="max-w-3xl text-sm whitespace-pre-line text-muted-foreground">{p.description}</p>
               )}

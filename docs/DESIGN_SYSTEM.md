@@ -1,22 +1,52 @@
 # Design System
 
-Direction: **"scientific instrument."** A calm, warm-neutral canvas with one confident indigo accent. Data
-is set in mono and long-form research text in a serif. Motion is used only where it carries meaning.
-Source: `frontend/src/app/globals.css`.
+Direction: **"night glass"** (2026-12-26, from the researcher's reference). A near-black sky lit by a blue
+spotlight from above; panels are frosted glass with darker inner tiles; progress glows azure. Amber stays
+reserved for **human checkpoints**. Dark is the default theme (`storageKey` `researchos-theme`); a matching
+daylight theme remains available from the theme toggle. Earlier looks: tag `frontend-v1-before-redesign`
+(original) and the git stash "cyanotype redesign (2026-12-26)". Source: `frontend/src/app/globals.css`.
 
 ## Foundations
 
-| Token group | Values | Notes |
-|---|---|---|
-| Colour space | OKLCH | Light/dark pairs keep perceptual contrast |
-| Canvas | `--background` warm off-white / warm near-black | Never pure white or pure black |
-| Accent | `--primary` indigo (hue 274) | The only saturated UI colour; used for actions, focus and the current stage |
-| Semantic | `--success`, `--warning`, `--info`, `--destructive` | Status only, never decoration |
-| Charts | `--chart-1…5` | Accent-led, perceptually spaced (used from Phase 7) |
-| Radius | `--radius` 0.625rem with derived sm…4xl | |
-| Type | Geist (UI), Geist Mono (IDs, numbers, eyebrows), Source Serif 4 (headlines, research questions, reports) | `.tabular` for numbers that align |
+| Token | Dark (default) | Light | Role |
+|---|---|---|---|
+| `--background` | `#05080D` night sky | `#EEF3F8` | Canvas, painted on `html` |
+| `--card` | `#0D1624` (glass at 72%) | `#FFFFFF` | Panels |
+| `--muted` | `#0A121E` | `#E8EEF5` | Inner tiles |
+| `--foreground` / `--muted-foreground` | `#E8EEF6` / `#8D9AAC` | `#0D1726` / `#556275` | Text |
+| `--primary` | `#3D9BFF` azure | `#1F74D6` | Actions, progress, focus |
+| `--glow` | `61 155 255` | `31 116 214` | RGB triplet for glows (`rgb(var(--glow) / a)`) |
+| `--stamp` / `--stamp-ink` / `--stamp-wash` | `#F2B45A` / `#F6CD8B` / amber 12% | `#B7791F` / `#7A4E0A` / `#FBF1DE` | Human checkpoints only |
+| `--border` | blue-white 11% | navy 11% | Hairlines on glass |
 
-Utilities: `.bg-grid` (engineering-paper grid behind heroes and empty states), `.mask-fade-b`, `.tabular`.
+Radius `--radius` 0.875rem; cards `rounded-2xl`, hero panels `rounded-[22px]`.
+
+## Type
+- **Urbanist** for the interface and headlines (`font-sans`, `.font-display`: weight 500, tracking
+  −0.025em, leading 1.02).
+- **Newsreader** for research prose: research questions, report title and text (`font-serif`).
+- **Geist Mono** for code only. Labels are sentence case; no all-caps.
+
+## Surfaces and effects (Tailwind `@utility`, so variants work)
+| Utility | What it is |
+|---|---|
+| `glass` | Frosted panel: card colour at 72%, 18 px backdrop blur, lit top edge, hairline, soft drop shadow. `Card` uses it, so every card in the app is glass |
+| `tile` | Darker inset surface inside a glass panel |
+| `glow-fill` | Azure gradient with a glow: progress bars, the pipeline spine, card stage bars |
+| `glow-ring` | Azure halo that keeps the glass edge light: hovered or selected panels |
+
+The sky is two fixed layers behind all content (`body::before`: spotlight and beam; `body::after`, dark
+only: film grain and faint stars). The app shell (`sidebar-wrapper`, `sidebar-inset`) is translucent in
+the dark theme so the light shows through; the mobile drawer stays opaque.
+
+## Motion (all respect `prefers-reduced-motion`)
+- The spotlight breathes slowly (9 s); stars twinkle (7 s).
+- Landing run record: the stage bar fills, the spine draws and the stages appear in order; a sparkle
+  twinkles on the card edge.
+- Landing panels rise in as they scroll into view (CSS scroll timeline; browsers without it simply
+  show them).
+- App pages rise in once per navigation; progress bars ease to their value; the current pipeline stage
+  pulses; buttons and hovered cards gain glow.
 
 ## Components
 - **Primitives:** shadcn/ui (Radix base, Nova preset) in `components/ui`. Regenerate with
@@ -38,8 +68,7 @@ Utilities: `.bg-grid` (engineering-paper grid behind heroes and empty states), `
 
 ## Motion
 - `motion` (Framer Motion) with the shared `EASE_OUT` curve (`lib/motion.ts`).
-- Used for entrance reveals, the status-distribution bar, question-history expansion and the landing
-  pipeline pulse.
+- Used for the landing run record, the status-distribution bar and question-history expansion.
 - `prefers-reduced-motion` is honoured twice: `useReducedMotion()` in components, plus a global CSS
   override.
 

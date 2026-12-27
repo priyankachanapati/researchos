@@ -6,43 +6,44 @@
 @custom-variant dark (&:is(.dark *));
 
 /* =============================================================================
-   ResearchOS design system — "scientific instrument"
-   Calm warm-neutral canvas, a single confident indigo accent, semantic status
-   colours, Geist for UI, Geist Mono for data, Source Serif for long-form reading.
-   All colours in OKLCH so light/dark pairs keep perceptual contrast.
+   ResearchOS design system: "night glass"
+   A near-black sky lit by a blue spotlight from above. Panels are frosted glass with darker inner
+   tiles; progress glows azure. Amber stays reserved for human checkpoints. Urbanist for the
+   interface, Newsreader for research prose, Geist Mono for code. Dark is the default theme.
    ========================================================================== */
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.875rem;
 
-  --background: oklch(0.987 0.002 80);
-  --foreground: oklch(0.205 0.01 60);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.205 0.01 60);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.205 0.01 60);
+  /* daylight variant (optional theme) */
+  --background: #eef3f8;
+  --foreground: #0d1726;
+  --card: #ffffff;
+  --card-foreground: #0d1726;
+  --popover: #ffffff;
+  --popover-foreground: #0d1726;
+  --primary: #1f74d6;
+  --primary-foreground: #f5f9ff;
+  --secondary: #e4ebf3;
+  --secondary-foreground: #0d1726;
+  --muted: #e8eef5;
+  --muted-foreground: #556275;
+  --accent: #e2edfb;
+  --accent-foreground: #154e93;
+  --destructive: #c4321f;
+  --border: rgb(15 40 80 / 11%);
+  --input: rgb(15 40 80 / 16%);
+  --ring: #3b8ef0;
+  --success: #23865d;
+  --warning: #b7791f;
+  --info: #2b78c2;
+  --stamp: #b7791f;
+  --stamp-ink: #7a4e0a;
+  --stamp-wash: #fbf1de;
+  --glow: 31 116 214;
+  --sky-glow: rgb(80 150 240 / 22%);
 
-  --primary: oklch(0.48 0.2 274);
-  --primary-foreground: oklch(0.985 0.005 274);
-  --secondary: oklch(0.96 0.004 80);
-  --secondary-foreground: oklch(0.27 0.012 60);
-  --muted: oklch(0.962 0.004 80);
-  --muted-foreground: oklch(0.52 0.013 60);
-  --accent: oklch(0.955 0.018 274);
-  --accent-foreground: oklch(0.38 0.16 274);
-  --destructive: oklch(0.577 0.215 27);
-
-  --border: oklch(0.915 0.005 80);
-  --input: oklch(0.9 0.006 80);
-  --ring: oklch(0.6 0.17 274);
-
-  /* semantic status */
-  --success: oklch(0.6 0.13 158);
-  --warning: oklch(0.72 0.15 70);
-  --info: oklch(0.6 0.13 235);
-
-  /* charts: accent-led, perceptually spaced */
-  --chart-1: oklch(0.55 0.19 274);
+  --chart-1: #1f74d6;
   --chart-2: oklch(0.65 0.13 200);
   --chart-3: oklch(0.7 0.14 158);
   --chart-4: oklch(0.75 0.14 75);
@@ -54,43 +55,45 @@
   --series-2: #dd4c62;
   --series-3: #00a6ae;
 
-  --sidebar: oklch(0.975 0.003 80);
-  --sidebar-foreground: oklch(0.3 0.012 60);
-  --sidebar-primary: oklch(0.48 0.2 274);
-  --sidebar-primary-foreground: oklch(0.985 0.005 274);
-  --sidebar-accent: oklch(0.945 0.006 80);
-  --sidebar-accent-foreground: oklch(0.205 0.01 60);
-  --sidebar-border: oklch(0.915 0.005 80);
-  --sidebar-ring: oklch(0.6 0.17 274);
+  --sidebar: rgb(255 255 255 / 55%);
+  --sidebar-foreground: #233246;
+  --sidebar-primary: #1f74d6;
+  --sidebar-primary-foreground: #f5f9ff;
+  --sidebar-accent: rgb(15 40 80 / 6%);
+  --sidebar-accent-foreground: #0d1726;
+  --sidebar-border: rgb(15 40 80 / 10%);
+  --sidebar-ring: #3b8ef0;
 }
 
 .dark {
-  --background: oklch(0.155 0.006 60);
-  --foreground: oklch(0.955 0.004 80);
-  --card: oklch(0.19 0.007 60);
-  --card-foreground: oklch(0.955 0.004 80);
-  --popover: oklch(0.2 0.007 60);
-  --popover-foreground: oklch(0.955 0.004 80);
+  --background: #05080d; /* night sky */
+  --foreground: #e8eef6;
+  --card: #0d1624; /* glass is this at ~70% over the sky */
+  --card-foreground: #e8eef6;
+  --popover: #0f1a2a;
+  --popover-foreground: #e8eef6;
+  --primary: #3d9bff; /* azure */
+  --primary-foreground: #031021;
+  --secondary: #131f30;
+  --secondary-foreground: #e8eef6;
+  --muted: #0a121e; /* inner tiles */
+  --muted-foreground: #8d9aac;
+  --accent: #10233d;
+  --accent-foreground: #bfe0ff;
+  --destructive: #ff6b6b;
+  --border: rgb(150 190 255 / 11%);
+  --input: rgb(150 190 255 / 16%);
+  --ring: #4aa8ff;
+  --success: #4cd59a;
+  --warning: #f2b45a;
+  --info: #63c3ff;
+  --stamp: #f2b45a;
+  --stamp-ink: #f6cd8b;
+  --stamp-wash: rgb(242 180 90 / 12%);
+  --glow: 61 155 255;
+  --sky-glow: rgb(46 140 255 / 38%);
 
-  --primary: oklch(0.7 0.15 274);
-  --primary-foreground: oklch(0.17 0.03 274);
-  --secondary: oklch(0.245 0.007 60);
-  --secondary-foreground: oklch(0.93 0.004 80);
-  --muted: oklch(0.235 0.007 60);
-  --muted-foreground: oklch(0.71 0.01 70);
-  --accent: oklch(0.28 0.05 274);
-  --accent-foreground: oklch(0.88 0.07 274);
-  --destructive: oklch(0.68 0.19 25);
-
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.62 0.14 274);
-
-  --success: oklch(0.72 0.13 158);
-  --warning: oklch(0.8 0.14 75);
-  --info: oklch(0.72 0.12 235);
-
-  --chart-1: oklch(0.7 0.15 274);
+  --chart-1: #5cb0ff;
   --chart-2: oklch(0.74 0.11 200);
   --chart-3: oklch(0.76 0.13 158);
   --chart-4: oklch(0.8 0.13 75);
@@ -100,21 +103,21 @@
   --series-2: #e75e70;
   --series-3: #10a6ad;
 
-  --sidebar: oklch(0.17 0.006 60);
-  --sidebar-foreground: oklch(0.88 0.005 80);
-  --sidebar-primary: oklch(0.7 0.15 274);
-  --sidebar-primary-foreground: oklch(0.17 0.03 274);
-  --sidebar-accent: oklch(0.235 0.007 60);
-  --sidebar-accent-foreground: oklch(0.955 0.004 80);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.62 0.14 274);
+  --sidebar: rgb(6 10 17 / 45%);
+  --sidebar-foreground: #c3cedb;
+  --sidebar-primary: #3d9bff;
+  --sidebar-primary-foreground: #031021;
+  --sidebar-accent: rgb(150 190 255 / 7%);
+  --sidebar-accent-foreground: #e8eef6;
+  --sidebar-border: rgb(150 190 255 / 9%);
+  --sidebar-ring: #4aa8ff;
 }
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-urbanist);
   --font-mono: var(--font-geist-mono);
-  --font-serif: var(--font-source-serif);
-  --font-heading: var(--font-geist-sans);
+  --font-serif: var(--font-newsreader);
+  --font-heading: var(--font-urbanist);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -137,6 +140,9 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
+  --color-stamp: var(--stamp);
+  --color-stamp-ink: var(--stamp-ink);
+  --color-stamp-wash: var(--stamp-wash);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -168,9 +174,42 @@
     @apply font-sans;
     text-rendering: optimizeLegibility;
   }
+  html {
+    background-color: var(--background);
+  }
   body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "ss01", "cv11";
+    @apply text-foreground;
+    position: relative;
+  }
+  /* The sky: a spotlight from above (breathing slowly) and, in the dark theme, grain and faint stars.
+     Fixed layers behind all content; the app shell and cards are translucent so the light shows. */
+  body::before,
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  body::before {
+    background:
+      radial-gradient(38% 30% at 50% -6%, var(--sky-glow), transparent 72%),
+      radial-gradient(70% 55% at 50% -12%, color-mix(in srgb, var(--sky-glow) 45%, transparent), transparent 75%),
+      linear-gradient(to bottom, color-mix(in srgb, var(--sky-glow) 60%, transparent), transparent 22%) 50% 0 / 2px 100% no-repeat;
+    animation: sky-breathe 9s ease-in-out infinite;
+  }
+  .dark body::after {
+    background-image:
+      radial-gradient(1px 1px at 12% 18%, rgb(255 255 255 / 55%), transparent),
+      radial-gradient(1px 1px at 78% 12%, rgb(255 255 255 / 45%), transparent),
+      radial-gradient(1.5px 1.5px at 64% 38%, rgb(180 215 255 / 50%), transparent),
+      radial-gradient(1px 1px at 28% 64%, rgb(255 255 255 / 35%), transparent),
+      radial-gradient(1px 1px at 88% 72%, rgb(255 255 255 / 40%), transparent),
+      radial-gradient(1px 1px at 44% 86%, rgb(180 215 255 / 35%), transparent),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+    opacity: 0.5;
+    mix-blend-mode: soft-light;
+    animation: stars-twinkle 7s ease-in-out infinite alternate;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
@@ -197,6 +236,97 @@
   }
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+}
+
+
+/* Headlines and the night-glass surfaces, as Tailwind utilities (so variants like hover: work). */
+@utility font-display {
+  font-family: var(--font-urbanist);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.02;
+}
+/* Research prose (questions, reports, quotes): Newsreader with a reading line-height. */
+@utility prose-research {
+  font-family: var(--font-newsreader);
+  font-optical-sizing: auto;
+  line-height: 1.62;
+}
+/* Glass: a frosted panel over the sky, lit along its top edge. */
+@utility glass {
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 7%),
+    0 0 0 1px var(--border),
+    0 24px 48px -28px rgb(0 0 0 / 70%);
+}
+/* Tile: the darker inset surface inside a glass panel. */
+@utility tile {
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--border), inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+/* Azure progress fill with a soft glow. */
+@utility glow-fill {
+  background: linear-gradient(90deg, rgb(var(--glow) / 85%), color-mix(in srgb, rgb(var(--glow)) 55%, #7fd6ff));
+  box-shadow: 0 0 12px rgb(var(--glow) / 55%);
+}
+/* Glow ring: keeps the glass edge light and adds an azure halo (selected or hovered panels). */
+@utility glow-ring {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 8%),
+    0 0 0 1px rgb(var(--glow) / 38%),
+    0 0 28px -6px rgb(var(--glow) / 50%),
+    0 24px 48px -28px rgb(0 0 0 / 70%);
+}
+
+@keyframes sky-breathe {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+@keyframes stars-twinkle {
+  from { opacity: 0.35; }
+  to { opacity: 0.6; }
+}
+@keyframes sparkle {
+  0%, 100% { opacity: 0.55; transform: scale(0.85) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.1) rotate(45deg); }
+}
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes fill-in {
+  from { transform: scaleX(0); }
+}
+
+/* The app shell is translucent in the dark theme so the sky shows through. */
+.dark [data-slot="sidebar-wrapper"] {
+  background: transparent;
+}
+.dark [data-slot="sidebar-inset"] {
+  background: rgb(8 13 22 / 55%);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 1px var(--border), inset 0 1px 0 rgb(255 255 255 / 5%);
+}
+.dark [data-mobile="true"][data-slot="sidebar"] {
+  background: #070c14;
+}
+/* Page content rises in once per navigation. */
+[data-slot="sidebar-inset"] > div:last-child > * {
+  animation: rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Panels rise in as they scroll into view (browsers without scroll timelines simply show them). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: rise-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 40%;
+    }
   }
 }
 

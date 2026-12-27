@@ -34,6 +34,10 @@ const NAV = [
   { href: "/knowledge", label: "Knowledge base", icon: BookMarked, match: (p: string) => p.startsWith("/knowledge") },
 ] as const;
 
+// The active destination sits on a strip of sheet with the progress spine on its left edge.
+const ACTIVE =
+  "data-[active=true]:bg-primary/10 data-[active=true]:font-medium data-[active=true]:text-foreground data-[active=true]:shadow-[inset_2px_0_0_var(--sidebar-primary),0_0_20px_-8px_rgb(var(--glow)/70%)]";
+
 export function AppSidebar() {
   const pathname = usePathname();
   const summary = useSummary();
@@ -65,7 +69,7 @@ export function AppSidebar() {
             <SidebarMenu>
               {NAV.map((item) => (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton asChild isActive={item.match(pathname)} tooltip={item.label}>
+                  <SidebarMenuButton asChild isActive={item.match(pathname)} tooltip={item.label} className={ACTIVE}>
                     <Link href={item.href} onClick={closeOnMobile}>
                       <item.icon />
                       <span>{item.label}</span>
@@ -75,7 +79,7 @@ export function AppSidebar() {
                     <SidebarMenuBadge className="tabular">{total}</SidebarMenuBadge>
                   )}
                   {item.href === "/approvals" && pending !== undefined && pending > 0 && (
-                    <SidebarMenuBadge className="tabular text-warning" aria-label={`${pending} pending`}>
+                    <SidebarMenuBadge className="tabular font-semibold text-stamp-ink" aria-label={`${pending} pending`}>
                       {pending}
                     </SidebarMenuBadge>
                   )}
@@ -88,7 +92,7 @@ export function AppSidebar() {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild isActive={pathname.startsWith("/settings")} tooltip="Settings">
+            <SidebarMenuButton asChild isActive={pathname.startsWith("/settings")} tooltip="Settings" className={ACTIVE}>
               <Link href="/settings" onClick={closeOnMobile}>
                 <Settings />
                 <span>Settings</span>

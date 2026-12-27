@@ -15,7 +15,7 @@ import { PROJECT_STATUSES, type DashboardSummary } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import { useActivity, useMe, useRecentProjects, useSummary } from "@/lib/queries";
 import { STATUS_META } from "@/lib/research";
-import { EASE_OUT, fadeUp } from "@/lib/motion";
+import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 function greeting(date = new Date()): string {
@@ -55,7 +55,7 @@ export function DashboardView() {
         <EmptyState
           icon={<Sparkles />}
           title="Start your first research project"
-          description="Describe a research question. In upcoming phases, the agents will plan it, review the literature, find gaps and design experiments, and ask for your approval at each checkpoint."
+          description="Describe a research question. The agents plan it, review the literature, find gaps, run experiments and write the report, and stop for your approval at each checkpoint."
           action={
             <Button asChild>
               <Link href="/projects/new">
@@ -81,12 +81,7 @@ export function DashboardView() {
 function StatsSkeleton() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading overview">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-[118px] rounded-xl" />
-        ))}
-      </div>
-      <Skeleton className="h-24 rounded-xl" />
+      <Skeleton className="h-[220px] rounded-xl" />
     </div>
   );
 }
@@ -121,69 +116,66 @@ export function StatCards({ summary }: { summary: DashboardSummary }) {
     },
   ];
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((c, i) => (
-          <motion.div key={c.label} variants={fadeUp} initial="hidden" animate="show" custom={i}>
-            <Card className={cn("relative gap-3 py-5", c.href && "transition-colors hover:border-primary/40")}>
+    <Card className="gap-0 overflow-hidden py-0">
+      <dl className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
+        {cards.map((c) => {
+          const waiting = Boolean(c.href);
+          return (
+            <div key={c.label} className={cn("relative bg-card px-5 py-4", waiting && "bg-stamp-wash")}>
               {c.href && (
-                <Link href={c.href} className="absolute inset-0 rounded-xl" aria-label={`Open ${c.label.toLowerCase()}`} />
+                <Link href={c.href} className="absolute inset-0" aria-label={`Open ${c.label.toLowerCase()}`} />
               )}
-              <CardHeader className="px-5">
-                <CardDescription>{c.label}</CardDescription>
-                <CardAction>
-                  <c.icon className="size-4 text-muted-foreground" />
-                </CardAction>
-              </CardHeader>
-              <CardContent className="px-5">
-                <div className="text-3xl font-semibold tracking-tight tabular" data-testid={`stat-${c.label}`}>
+              <dt className="flex items-center gap-2 text-sm text-muted-foreground">
+                {waiting ? (
+                  <span aria-hidden className="size-2.5 rotate-45 rounded-[2px] bg-stamp" />
+                ) : (
+                  <c.icon className="size-4" />
+                )}
+                <span className={cn(waiting && "font-medium text-stamp-ink")}>{c.label}</span>
+              </dt>
+              <dd className="mt-2">
+                <span className="font-display text-[2.6rem] tabular" data-testid={`stat-${c.label}`}>
                   {c.value}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{c.note}</p>
-              </CardContent>
-            </Card>
-          </motion.div>
-        ))}
-      </div>
+                </span>
+                <p className={cn("mt-1 text-xs text-muted-foreground", waiting && "text-stamp-ink")}>{c.note}</p>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
       <StatusDistribution summary={summary} />
-    </div>
+    </Card>
   );
 }
 
 function StatusDistribution({ summary }: { summary: DashboardSummary }) {
   const total = summary.total_projects;
   return (
-    <motion.div variants={fadeUp} initial="hidden" animate="show" custom={4}>
-      <Card className="gap-3 py-5">
-        <CardHeader className="px-5">
-          <CardTitle className="text-sm">Projects by status</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 px-5">
-          <div className="flex h-2.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Projects by status">
-            {PROJECT_STATUSES.map((st) =>
-              summary.by_status[st] > 0 ? (
-                <motion.div
-                  key={st}
-                  className={cn("h-full", STATUS_META[st].dot)}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${(summary.by_status[st] / total) * 100}%` }}
-                  transition={{ duration: 0.6, ease: EASE_OUT }}
-                />
-              ) : null,
-            )}
-          </div>
-          <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
-            {PROJECT_STATUSES.map((st) => (
-              <li key={st} className="flex items-center gap-1.5 text-muted-foreground">
-                <span className={cn("size-2 rounded-full", STATUS_META[st].dot)} />
-                {STATUS_META[st].label}
-                <span className="font-medium text-foreground tabular">{summary.by_status[st]}</span>
-              </li>
-            ))}
-          </ul>
-        </CardContent>
-      </Card>
-    </motion.div>
+    <div className="space-y-3 border-t px-5 py-4">
+      <p className="text-sm font-medium">Projects by status</p>
+      <div className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Projects by status">
+        {PROJECT_STATUSES.map((st) =>
+          summary.by_status[st] > 0 ? (
+            <motion.div
+              key={st}
+              className={cn("h-full", STATUS_META[st].dot)}
+              initial={{ width: 0 }}
+              animate={{ width: `${(summary.by_status[st] / total) * 100}%` }}
+              transition={{ duration: 0.6, ease: EASE_OUT }}
+            />
+          ) : null,
+        )}
+      </div>
+      <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
+        {PROJECT_STATUSES.map((st) => (
+          <li key={st} className="flex items-center gap-1.5 text-muted-foreground">
+            <span className={cn("size-2 rounded-full", STATUS_META[st].dot)} />
+            {STATUS_META[st].label}
+            <span className="font-medium text-foreground tabular">{summary.by_status[st]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

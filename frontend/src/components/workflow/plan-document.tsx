@@ -9,7 +9,7 @@ export function stageName(id: ResearchStage): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2.5">
-      <h3 className="font-mono text-[0.7rem] font-medium tracking-[0.14em] text-muted-foreground uppercase">{title}</h3>
+      <h3 className="text-sm font-semibold">{title}</h3>
       {children}
     </section>
   );

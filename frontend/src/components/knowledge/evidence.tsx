@@ -34,7 +34,7 @@ export function ConfidenceMeter({ confidence }: { confidence: KBConfidence }) {
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between">
-        <span className="text-xs font-medium text-muted-foreground uppercase">
+        <span className="text-xs font-medium text-muted-foreground">
           {confidence.kind === "answer" ? "Answer confidence" : "Retrieval confidence"}
         </span>
         <span className={cn("text-sm font-semibold capitalize", tone)}>{label}</span>

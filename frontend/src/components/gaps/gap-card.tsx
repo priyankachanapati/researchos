@@ -100,13 +100,13 @@ export function GapCard({ gap, selected }: { gap: ResearchGap; selected?: boolea
       )}
 
       <section className="space-y-2" aria-label="Supporting evidence">
-        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <h4 className="text-sm font-semibold">
           Supporting evidence ({supporting.length})
         </h4>
         <EvidenceList items={supporting} />
         {counter.length > 0 && (
           <>
-            <h4 className="pt-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <h4 className="pt-1 text-sm font-semibold">
               Counter-evidence ({counter.length})
             </h4>
             <EvidenceList items={counter} />

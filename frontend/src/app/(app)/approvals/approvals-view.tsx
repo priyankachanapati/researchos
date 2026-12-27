@@ -36,7 +36,6 @@ export function ApprovalsView() {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeader
-        eyebrow="Human in the loop"
         title="Approvals"
         description="Agents stop at each checkpoint and wait for your decision. Nothing proceeds without it."
       />

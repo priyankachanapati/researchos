@@ -170,7 +170,7 @@ export function NewProjectForm() {
         <aside className="hidden lg:block">
           <Card className="sticky top-20 gap-4 py-5">
             <CardContent className="space-y-4 px-5">
-              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">What happens next</p>
+              <p className="text-sm font-semibold">What happens next</p>
               <ol className="space-y-2.5">
                 {STAGES.map((s, i) => {
                   const skipped = domain === "general" && ["experiment_design", "coding", "results"].includes(s.id);

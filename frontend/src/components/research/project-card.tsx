@@ -13,8 +13,8 @@ export function ProjectCard({ project }: { project: Project }) {
   return (
     <article
       className={cn(
-        "group relative flex flex-col rounded-xl border bg-card p-5 shadow-xs transition-all",
-        "hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md",
+        "glass group relative flex flex-col rounded-2xl p-5 transition-all duration-300",
+        "hover:-translate-y-0.5 hover:glow-ring",
         project.status === "archived" && "opacity-75",
       )}
     >
@@ -39,9 +39,9 @@ export function ProjectCard({ project }: { project: Project }) {
               key={s.id}
               title={s.name}
               className={cn(
-                "h-1 flex-1 rounded-full bg-muted",
-                i < current && "bg-success/70",
-                i === current && "bg-primary",
+                "h-1 flex-1 rounded-full bg-foreground/10",
+                i < current && "glow-fill",
+                i === current && "bg-primary/60",
               )}
             />
           ))}

@@ -35,7 +35,7 @@ export function ProjectNav({ projectId, pendingGate }: { projectId: string; pend
           aria-current={it.active ? "page" : undefined}
           className={cn(
             "relative inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors",
-            it.active ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+            it.active ? "border-primary font-medium text-foreground [box-shadow:0_10px_14px_-12px_rgb(var(--glow))]" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >
           <it.icon className="size-4" />

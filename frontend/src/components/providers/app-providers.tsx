@@ -23,8 +23,9 @@ function makeQueryClient() {
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [client] = useState(makeQueryClient);
+  // Night glass is the house look, so dark is the default; a new storage key lets earlier choices reset once.
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem storageKey="researchos-theme" disableTransitionOnChange>
       <QueryClientProvider client={client}>
         <TooltipProvider delayDuration={250}>
           {children}

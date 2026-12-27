@@ -38,7 +38,7 @@ export function CodeView({ detail }: { detail: CodeDetail }) {
       </div>
 
       <section className="space-y-2" aria-label="Documentation citations">
-        <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <h3 className="text-sm font-semibold">
           Documentation citations ({code.kb_citations.filter((c) => c.verified).length} verified of {code.kb_citations.length})
         </h3>
         {code.kb_citations.length === 0 ? (
@@ -73,7 +73,7 @@ export function CodeView({ detail }: { detail: CodeDetail }) {
       </section>
 
       <section className="space-y-2" aria-label="Attempts">
-        <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Attempts ({code.attempts.length})</h3>
+        <h3 className="text-sm font-semibold">Attempts ({code.attempts.length})</h3>
         <ol className="space-y-1.5 text-xs">
           {code.attempts.map((a) => (
             <li key={a.attempt} className="rounded-md border p-2">
@@ -96,7 +96,7 @@ export function CodeView({ detail }: { detail: CodeDetail }) {
 
       {executions.length > 0 && (
         <section className="space-y-2" aria-label="Sandbox runs">
-          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Sandbox runs</h3>
+          <h3 className="text-sm font-semibold">Sandbox runs</h3>
           {executions.map((e) => (
             <ExecutionCard key={e.id} execution={e} />
           ))}

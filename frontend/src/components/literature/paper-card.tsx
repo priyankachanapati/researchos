@@ -161,11 +161,11 @@ export function PaperCard({ projectId, item }: { projectId: string; item: Projec
               </p>
               {analysis.relevance_note && <p className="text-sm italic">{analysis.relevance_note}</p>}
               <section className="space-y-1">
-                <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Method</h4>
+                <h4 className="text-sm font-semibold">Method</h4>
                 <p className="text-sm">{analysis.methodology}</p>
               </section>
               <section className="space-y-2">
-                <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Findings</h4>
+                <h4 className="text-sm font-semibold">Findings</h4>
                 {analysis.findings.length ? (
                   <ul className="space-y-3">
                     {analysis.findings.map((f) => (
@@ -177,7 +177,7 @@ export function PaperCard({ projectId, item }: { projectId: string; item: Projec
                 )}
               </section>
               <section className="space-y-2">
-                <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Limitations</h4>
+                <h4 className="text-sm font-semibold">Limitations</h4>
                 {analysis.limitations.length ? (
                   <ul className="space-y-3">
                     {analysis.limitations.map((f) => (
@@ -190,7 +190,7 @@ export function PaperCard({ projectId, item }: { projectId: string; item: Projec
               </section>
               {analysis.conclusions && (
                 <section className="space-y-1">
-                  <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Conclusion</h4>
+                  <h4 className="text-sm font-semibold">Conclusion</h4>
                   <p className="text-sm">{analysis.conclusions}</p>
                 </section>
               )}

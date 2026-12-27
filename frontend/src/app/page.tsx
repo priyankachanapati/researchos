@@ -1,68 +1,58 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Show } from "@clerk/nextjs";
-import {
-  ArrowRight,
-  BookMarked,
-  Brain,
-  Code2,
-  Diamond,
-  Gauge,
-  Library,
-  ListChecks,
-  ShieldCheck,
-  Waypoints,
-} from "lucide-react";
 import { Wordmark } from "@/components/brand/logo";
-import { HeroPipeline } from "@/components/marketing/hero-pipeline";
-import { Reveal } from "@/components/marketing/reveal";
+import { RunRecord } from "@/components/marketing/run-record";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { STAGES } from "@/lib/research";
 
+/** What the researcher decides at each of the five checkpoints (the stages with a gate). */
+const DECISIONS: Record<string, string> = {
+  planning: "Read the objectives, sub-questions and rule checks. Approve the plan, ask for changes, or reject it.",
+  gaps: "Pick the gap the experiment will test, or ask the agent for different ones.",
+  experiment_design: "Check hypotheses, datasets, baselines and metrics before a single line of code exists.",
+  coding: "Read the generated code and its smoke run before the full experiment is allowed to run.",
+  report: "Approve the report or send it back with notes, then export it as PDF or DOCX.",
+};
+
 const PRINCIPLES = [
   {
-    icon: BookMarked,
-    title: "Evidence-grounded retrieval",
-    body: "Every claim is tied to retrieved passages with citations and a documented confidence score. When the evidence is too weak, the system says so instead of guessing.",
-    className: "md:col-span-2",
+    term: "Every claim has a source",
+    body: "Claims link to the passages they came from, with a confidence score. When the evidence is too thin, the system refuses instead of guessing.",
   },
   {
-    icon: ListChecks,
-    title: "Neuro-symbolic validation",
-    body: "Neural models extract and reason. Readable rules then check the results. Every pass and fail is stored as an inspectable reasoning trace.",
+    term: "Rules check the models",
+    body: "Language models draft; readable rules verify. Each pass and fail is stored, so you can see exactly why a plan or report was blocked.",
   },
   {
-    icon: ShieldCheck,
-    title: "Human-in-the-loop",
-    body: "You approve the plan, the chosen gap, the experiment design, the code and the final report. You can approve, reject or request a revision with feedback.",
+    term: "Numbers come from data",
+    body: "Statistics are computed by code from the experiment's output. A report sentence quoting a number that is not in the data is rejected.",
   },
   {
-    icon: Waypoints,
-    title: "Adaptive research controller",
-    body: "Watches every stage for failures, inconsistencies and source bias. It proposes plan changes and rolls back to the last approved state, but only with your approval.",
+    term: "A controller watches the run",
+    body: "It looks for source bias, weak evidence and drift from the question, proposes plan changes, and can roll back to the last approved stage.",
   },
   {
-    icon: Gauge,
-    title: "Energy-aware execution",
-    body: "Tokens, time and compute are measured per stage. Energy and carbon are estimated with a stated method, and always labelled as estimates.",
+    term: "Cost is measured, not hidden",
+    body: "Tokens, time and sandbox compute are recorded per stage. Energy is estimated with a stated method and always marked as an estimate.",
   },
 ];
 
 export default function Home() {
   return (
-    <div className="relative flex flex-1 flex-col overflow-x-clip">
-      <header className="sticky top-0 z-40 border-b border-transparent bg-background/70 backdrop-blur-md">
-        <nav className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-6">
+    <div className="flex flex-1 flex-col overflow-x-clip">
+      <header className="sticky top-0 z-40 border-b bg-background/40 backdrop-blur-xl">
+        <nav className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
           <Link href="/" aria-label="ResearchOS home">
             <Wordmark />
           </Link>
-          <div className="hidden items-center gap-5 text-sm text-muted-foreground md:flex">
-            <a href="#pipeline" className="hover:text-foreground">
-              How it works
+          <div className="hidden items-center gap-6 text-sm text-muted-foreground md:flex">
+            <a href="#checkpoints" className="hover:text-foreground">
+              Checkpoints
             </a>
-            <a href="#principles" className="hover:text-foreground">
-              Principles
+            <a href="#trust" className="hover:text-foreground">
+              Why trust it
             </a>
             <a href="#knowledge" className="hover:text-foreground">
               Knowledge
@@ -70,7 +60,7 @@ export default function Home() {
           </div>
           <div className="ml-auto flex items-center gap-2">
             <ThemeToggle />
-            <Suspense fallback={<div className="h-8 w-36 animate-pulse rounded-lg bg-muted" aria-hidden />}>
+            <Suspense fallback={<div className="h-8 w-36 animate-pulse rounded-md bg-muted" aria-hidden />}>
               <NavAuth />
             </Suspense>
           </div>
@@ -78,179 +68,120 @@ export default function Home() {
       </header>
 
       <main>
-        {/* Hero */}
-        <section className="relative">
-          <div
-            aria-hidden
-            className="bg-grid absolute inset-0 [mask-image:radial-gradient(ellipse_70%_60%_at_50%_0%,black,transparent)]"
-          />
-          <div
-            aria-hidden
-            className="absolute top-[-12rem] left-1/2 h-[34rem] w-[60rem] -translate-x-1/2 rounded-full bg-primary/12 blur-[120px]"
-          />
-          <div className="relative mx-auto max-w-6xl px-6 pt-20 pb-16 md:pt-28">
-            <Reveal className="mx-auto max-w-3xl text-center">
-              <span className="inline-flex items-center gap-2 rounded-full border bg-card/70 px-3 py-1 text-xs text-muted-foreground shadow-xs">
-                <span className="size-1.5 rounded-full bg-primary" /> Agentic AI for automated scientific research
-              </span>
-              <h1 className="mt-6 font-serif text-5xl leading-[1.04] tracking-tight text-balance md:text-7xl">
-                From research question to <em className="text-primary">reproducible</em> report.
-              </h1>
-              <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-muted-foreground">
-                Eight specialised AI agents plan, review literature, find evidence-backed gaps, design and run
-                experiments, and write the report. Every step is traceable, explainable and approved by you.
+        {/* Hero: the claim on the left, the evidence (a real run record) on the right */}
+        <section className="mx-auto flex max-w-6xl flex-col items-center px-6 pt-16 pb-24 text-center md:pt-24">
+          <div className="max-w-3xl">
+            <h1 className="font-display text-[3rem] text-balance sm:text-6xl lg:text-[4.6rem]">
+              Eight agents do the research. You sign off every step.
+            </h1>
+            <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-pretty text-muted-foreground">
+              ResearchOS takes a question through literature review, gap finding, sandboxed experiments and a cited
+              report. Every claim points to its source, and nothing passes a checkpoint without your approval.
+            </p>
+            <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+              <Suspense fallback={<div className="h-10 w-52 animate-pulse rounded-md bg-muted" aria-hidden />}>
+                <HeroAuth />
+              </Suspense>
+              <Button asChild size="lg" variant="ghost">
+                <a href="#checkpoints">See the checkpoints</a>
+              </Button>
+            </div>
+          </div>
+          <RunRecord className="mt-24 w-full max-w-xl text-left" />
+        </section>
+
+        {/* Checkpoints */}
+        <section id="checkpoints" className="scroll-mt-16">
+          <div className="mx-auto grid max-w-6xl gap-12 px-6 py-24 lg:grid-cols-[minmax(0,22rem)_1fr] lg:gap-20">
+            <div className="lg:sticky lg:top-28 lg:self-start">
+              <h2 className="font-display text-5xl text-balance">Five decisions stay with you.</h2>
+              <p className="mt-5 leading-relaxed text-muted-foreground">
+                The agents work in sequence and stop at each checkpoint. A stopped run waits, without a deadline, until
+                you approve, ask for changes, or reject.
               </p>
-              <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-                <Suspense fallback={<div className="h-9 w-52 animate-pulse rounded-lg bg-muted" aria-hidden />}>
-                  <HeroAuth />
-                </Suspense>
-                <Button asChild size="lg" variant="ghost">
-                  <a href="#pipeline">See how it works</a>
-                </Button>
-              </div>
-            </Reveal>
-            <Reveal delay={0.15} className="mx-auto mt-16 max-w-5xl">
-              <HeroPipeline />
-            </Reveal>
+            </div>
+            <ol className="reveal glass space-y-3 rounded-[22px] p-4 sm:p-5">
+              {STAGES.filter((s) => s.gate).map((s) => (
+                <li key={s.id} className="tile grid grid-cols-[1.25rem_1fr] gap-x-4 rounded-2xl px-5 py-5">
+                  <span aria-hidden className="mt-2 size-3 rotate-45 rounded-[2px] bg-stamp" />
+                  <div>
+                    <h3 className="text-lg font-semibold">{s.gate}</h3>
+                    <p className="mt-1.5 max-w-prose leading-relaxed text-muted-foreground">{DECISIONS[s.id]}</p>
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      After the <span className="text-foreground">{s.agent}</span>
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
         </section>
 
-        {/* Pipeline */}
-        <section id="pipeline" className="scroll-mt-20 border-t bg-sidebar/50">
+        {/* Trust */}
+        <section id="trust" className="scroll-mt-16">
           <div className="mx-auto max-w-6xl px-6 py-24">
-            <Reveal className="max-w-2xl">
-              <p className="font-mono text-xs tracking-[0.16em] text-primary uppercase">How it works</p>
-              <h2 className="mt-3 font-serif text-4xl tracking-tight text-balance">
-                One pipeline, eight specialists, five checkpoints.
-              </h2>
-              <p className="mt-4 text-muted-foreground">
-                Each agent has one job and produces a structured, versioned artifact for the next. Nothing important
-                moves forward without your review.
-              </p>
-            </Reveal>
-            <div className="mt-12 grid gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-2 lg:grid-cols-4">
-              {STAGES.map((s, i) => (
-                <Reveal key={s.id} delay={(i % 4) * 0.06} className="h-full">
-                  <div className="flex h-full flex-col bg-card p-6">
-                    <div className="flex items-center justify-between">
-                      <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-                        <s.icon className="size-[18px]" />
-                      </span>
-                      <span className="font-mono text-xs text-muted-foreground tabular">
-                        {String(i + 1).padStart(2, "0")}
-                      </span>
-                    </div>
-                    <h3 className="mt-5 font-medium">{s.agent}</h3>
-                    <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{s.summary}</p>
-                    {s.gate && (
-                      <p className="mt-auto pt-4 text-xs font-medium text-primary">
-                        <Diamond className="mr-1 inline size-2.5 fill-current" /> {s.gate}
-                      </p>
-                    )}
-                  </div>
-                </Reveal>
+            <h2 className="max-w-2xl font-display text-5xl text-balance">Built so you can check its work.</h2>
+            <dl className="reveal glass mt-12 divide-y rounded-[22px] px-6 sm:px-8">
+              {PRINCIPLES.map((p) => (
+                <div key={p.term} className="grid gap-2 py-6 md:grid-cols-[minmax(0,18rem)_1fr] md:gap-12">
+                  <dt className="text-lg font-semibold">{p.term}</dt>
+                  <dd className="max-w-prose leading-relaxed text-muted-foreground">{p.body}</dd>
+                </div>
               ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Principles */}
-        <section id="principles" className="scroll-mt-20 border-t">
-          <div className="mx-auto max-w-6xl px-6 py-24">
-            <Reveal className="max-w-2xl">
-              <p className="font-mono text-xs tracking-[0.16em] text-primary uppercase">Principles</p>
-              <h2 className="mt-3 font-serif text-4xl tracking-tight text-balance">
-                Built to be trusted, not just to be fast.
-              </h2>
-              <p className="mt-4 text-muted-foreground">
-                Current agentic systems are hard to trace, explain, adapt and supervise. ResearchOS is designed around
-                those gaps.
-              </p>
-            </Reveal>
-            <div className="mt-12 grid gap-4 md:grid-cols-3">
-              {PRINCIPLES.map((p, i) => (
-                <Reveal key={p.title} delay={i * 0.05} className={p.className}>
-                  <div className="group h-full rounded-2xl border bg-card p-6 transition-colors hover:border-primary/30">
-                    <p.icon className="size-5 text-primary" />
-                    <h3 className="mt-4 font-medium">{p.title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{p.body}</p>
-                  </div>
-                </Reveal>
-              ))}
-            </div>
+            </dl>
           </div>
         </section>
 
         {/* Knowledge */}
-        <section id="knowledge" className="scroll-mt-20 border-t bg-sidebar/50">
-          <div className="mx-auto grid max-w-6xl gap-12 px-6 py-24 lg:grid-cols-[1fr_1.2fr]">
-            <Reveal>
-              <p className="font-mono text-xs tracking-[0.16em] text-primary uppercase">Knowledge</p>
-              <h2 className="mt-3 font-serif text-4xl tracking-tight text-balance">
-                Two sources of truth, never mixed.
-              </h2>
-              <p className="mt-4 text-muted-foreground">
-                Research claims are grounded in papers. Experiment code is grounded in official framework
-                documentation. One retrieval engine serves both, but the corpora stay separate so a citation always
-                means what it says.
-              </p>
-            </Reveal>
-            <div className="grid gap-4 sm:grid-cols-2">
+        <section id="knowledge" className="scroll-mt-16">
+          <div className="mx-auto max-w-6xl px-6 py-24">
+            <h2 className="max-w-2xl font-display text-5xl text-balance">Two sources of truth, never mixed.</h2>
+            <p className="mt-5 max-w-2xl leading-relaxed text-muted-foreground">
+              Research claims are grounded in papers. Experiment code is grounded in official framework documentation.
+              The two collections are kept apart, so a citation always means what it says.
+            </p>
+            <div className="mt-12 grid gap-6 md:grid-cols-2">
               {[
                 {
-                  icon: Library,
-                  title: "Literature evidence index",
-                  body: "Papers found for your project from scholarly sources. Metadata is verified, and each limitation is backed by a verbatim quote.",
-                  used: "Literature · Synthesis · Gaps · Report",
+                  title: "Papers for your project",
+                  body: "Searched in arXiv, Semantic Scholar and OpenAlex for each project, then verified against Crossref, DataCite or arXiv. Each stated limitation is backed by a verbatim quote.",
+                  used: "Used for the literature review, synthesis, gaps and report",
                 },
                 {
-                  icon: Code2,
-                  title: "AI/ML software knowledge base",
-                  body: "Curated official documentation for Python, PyTorch, TensorFlow, scikit-learn, Hugging Face, LangChain and LangGraph, pinned to versions.",
-                  used: "Experiment design · Coding",
+                  title: "AI and ML documentation",
+                  body: "Ten official sources, including Python, PyTorch, TensorFlow, scikit-learn, Hugging Face, LangChain, LangGraph and FastAPI, pinned to versions. You can ask it questions directly.",
+                  used: "Used for experiment design and code",
                 },
-              ].map((k, i) => (
-                <Reveal key={k.title} delay={i * 0.08}>
-                  <div className="h-full rounded-2xl border bg-card p-6">
-                    <k.icon className="size-5 text-primary" />
-                    <h3 className="mt-4 font-medium">{k.title}</h3>
-                    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{k.body}</p>
-                    <p className="mt-4 border-t pt-3 font-mono text-[0.7rem] text-muted-foreground">Used by: {k.used}</p>
-                  </div>
-                </Reveal>
+              ].map((k) => (
+                <div key={k.title} className="reveal glass rounded-[22px] p-7 transition-shadow duration-300 hover:glow-ring">
+                  <h3 className="text-lg font-semibold">{k.title}</h3>
+                  <p className="mt-2 leading-relaxed text-muted-foreground">{k.body}</p>
+                  <p className="mt-5 border-l-[3px] border-primary pl-3 text-sm">{k.used}</p>
+                </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* CTA */}
-        <section className="border-t">
-          <div className="mx-auto max-w-6xl px-6 py-24">
-            <Reveal>
-              <div className="relative overflow-hidden rounded-3xl border bg-card px-8 py-14 text-center md:px-16">
-                <div aria-hidden className="bg-grid absolute inset-0 opacity-60 [mask-image:radial-gradient(black,transparent_70%)]" />
-                <Brain className="relative mx-auto size-7 text-primary" />
-                <h2 className="relative mx-auto mt-5 max-w-xl font-serif text-4xl tracking-tight text-balance">
-                  Bring a question. Keep control of the answer.
-                </h2>
-                <div className="relative mt-8 flex justify-center">
-                  <Suspense fallback={<div className="h-9 w-52 animate-pulse rounded-lg bg-muted" aria-hidden />}>
-                    <HeroAuth />
-                  </Suspense>
-                </div>
-              </div>
-            </Reveal>
+        {/* Close */}
+        <section className="px-6 pb-24">
+          <div className="reveal glass relative mx-auto flex max-w-6xl flex-col items-start gap-7 overflow-hidden rounded-[22px] px-8 py-14 md:flex-row md:items-end md:justify-between md:px-12">
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[rgb(var(--glow)/22%)] to-transparent" />
+            <h2 className="relative max-w-xl font-display text-5xl text-balance">Bring a question. Keep control of the answer.</h2>
+            <Suspense fallback={<div className="h-10 w-52 animate-pulse rounded-md bg-muted" aria-hidden />}>
+              <HeroAuth />
+            </Suspense>
           </div>
         </section>
       </main>
 
-      <footer className="border-t">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-6 py-8 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between">
-          <Wordmark className="text-sm text-foreground" />
-          <p>
-            Agentic AI-Based System for Automated Scientific Research · Major Project, Batch 12A · Dept. of CSIT, MVGR
-            College of Engineering (A)
-          </p>
+      <footer className="border-t bg-background/40 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-6 py-8 text-sm text-muted-foreground md:flex-row md:items-start md:justify-between">
+          <Wordmark className="text-foreground" />
+          <div className="md:text-right">
+            <p>Agentic AI-Based System for Automated Scientific Research</p>
+            <p>Major Project, Batch 12A, Dept. of CSIT, MVGR College of Engineering (A)</p>
+          </div>
         </div>
       </footer>
     </div>
@@ -271,9 +202,7 @@ function NavAuth() {
       </Show>
       <Show when="signed-in">
         <Button asChild size="sm">
-          <Link href="/dashboard">
-            Dashboard <ArrowRight />
-          </Link>
+          <Link href="/dashboard">Dashboard</Link>
         </Button>
       </Show>
     </>
@@ -285,16 +214,12 @@ function HeroAuth() {
     <>
       <Show when="signed-out">
         <Button asChild size="lg">
-          <Link href="/sign-up">
-            Start a research project <ArrowRight />
-          </Link>
+          <Link href="/sign-up">Start a research project</Link>
         </Button>
       </Show>
       <Show when="signed-in">
         <Button asChild size="lg">
-          <Link href="/dashboard">
-            Open your dashboard <ArrowRight />
-          </Link>
+          <Link href="/dashboard">Open your dashboard</Link>
         </Button>
       </Show>
     </>

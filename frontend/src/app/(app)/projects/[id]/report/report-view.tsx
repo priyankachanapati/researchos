@@ -145,7 +145,7 @@ function Document({ d }: { d: ReportDetail }) {
   const order = [stats.control, ...stats.treatments];
   return (
     <article className="mx-auto max-w-3xl font-serif text-[15px]" lang="en">
-      <h1 className="mb-6 text-2xl font-semibold leading-tight tracking-tight">{d.report.content.title}</h1>
+      <h1 className="mb-6 font-serif text-3xl leading-tight font-medium">{d.report.content.title}</h1>
       {d.report.revision_feedback && (
         <div className="mb-6 rounded-lg border bg-muted/40 p-3 font-sans text-sm">
           <p className="mb-1 text-xs text-muted-foreground">Revised in response to your feedback</p>
