@@ -24,7 +24,7 @@ every migration is applied in order. The shim is test-only and must never be app
 Clerk is simulated with a throwaway RSA key and an in-memory JWKS. Tokens are minted with the same claims Clerk
 issues.
 
-## Current suites (through Phase 10): 261 backend (+3 live E2B, skipped without a key) + 88 frontend tests + 6 end-to-end tests (+2 live), all passing
+## Current suites (through Phase 10): 263 backend (+3 live E2B, skipped without a key) + 88 frontend tests + 6 end-to-end tests (+2 live), all passing
 
 | Suite | What it proves |
 |---|---|

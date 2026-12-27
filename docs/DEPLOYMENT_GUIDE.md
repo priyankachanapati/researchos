@@ -167,7 +167,7 @@ pg_dump --data-only --table=public.kb_sources --table=public.kb_documents --tabl
 Keyless development keys do not work on a deployed site. Use the Clerk application's own keys
 (publishable key in Vercel, `CLERK_ISSUER` in the VM's `.env`) and add the Vercel domain to the
 application. ResearchOS uses the claimed "ResearchOS" development instance
-(`https://mint-arachnid-9495.clerk.accounts.dev`); a production instance would need a domain you own.
+(`https://<your-instance>.clerk.accounts.dev`); a production instance would need a domain you own.
 
 ## Operational notes
 - Free Supabase projects pause after a period of inactivity. Resume the project before demos.

@@ -68,7 +68,7 @@ Health check: `curl localhost:8000/health/ready` → `{"status":"ok","database":
 ## 3. Tests
 
 ```bash
-cd backend && eval "$(./scripts/test-db.sh)" && uv run pytest    # 261 tests (+3 live E2B, skipped by default)
+cd backend && eval "$(./scripts/test-db.sh)" && uv run pytest    # 263 tests (+3 live E2B, skipped by default)
 cd frontend && npm test && npm run lint && npm run typecheck       # 88 component and unit tests
 cd frontend && npm run e2e         # 6 browser tests against the running app (start it first)
 cd frontend && npm run e2e:live    # live agents: grounded KB answer + a run up to the plan gate (uses LLM quota)
